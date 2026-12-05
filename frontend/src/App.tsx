@@ -57,6 +57,7 @@ import {
   Cpu,
   Moon,
   Power,
+  Mic,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -64,6 +65,7 @@ import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { InGameMiniBar } from './components/InGameMiniBar';
 import { DeathVideoOverlay } from './components/DeathVideoOverlay';
 import { FriendsChatView } from './components/FriendsChatView';
+import { VoiceChangerView } from './components/VoiceChangerView';
 import type { DeathInfo, VideoPlatform, PlayerNote } from './services/wailsBridge';
 import { generateAndCopyShareCard } from './utils/shareCardCanvas';
 import { playGameEventSound, playChatNotificationSound } from './utils/soundEngine';
@@ -83,7 +85,8 @@ export default function App() {
     localStorage.setItem('lol_helper_lang', nextLang);
   };
 
-  const [activeTab, setActiveTab] = useState<'automation' | 'video' | 'analysis' | 'search' | 'companion' | 'friends'>('automation');
+  const [activeTab, setActiveTab] = useState<'automation' | 'video' | 'analysis' | 'search' | 'companion' | 'friends' | 'voice'>('automation');
+  const [isVoiceLive, setIsVoiceLive] = useState(false);
   const [teamFilter, setTeamFilter] = useState<'all' | 'blue' | 'red'>('all');
   const [isRefreshingAnalysis, setIsRefreshingAnalysis] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -848,6 +851,8 @@ export default function App() {
       ? t.tabSearch
       : activeTab === 'companion'
       ? (lang === 'en' ? 'Desktop Companion' : '桌面伴侣')
+      : activeTab === 'voice'
+      ? (lang === 'en' ? 'Voice Changer' : '实时变声器')
       : t.tabVideo;
 
   return (
@@ -924,6 +929,7 @@ export default function App() {
                 { id: 'friends', label: lang === 'en' ? 'Messages' : '好友聊天', icon: MessageSquare, badge: false, count: totalUnreadChat },
                 { id: 'search', label: t.tabSearch, icon: Search, badge: false, count: 0 },
                 { id: 'video', label: t.tabVideo, icon: Film, badge: Boolean(config.deathVideo?.enabled), count: 0 },
+                { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive, count: 0 },
                 { id: 'companion', label: lang === 'en' ? 'Companion' : '桌面伴侣', icon: Heart, badge: Boolean(config.wellness?.breakReminderEnabled || config.wellness?.bedtimeEnabled || config.wellness?.autoShutdownAfterMatch), count: 0 },
               ] as const
             ).map((item) => {
@@ -954,7 +960,7 @@ export default function App() {
                   ) : item.badge ? (
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : item.id === 'video' ? 'bg-[#30d158]' : 'bg-amber-400'
+                        isActive ? 'bg-white' : item.id === 'video' || item.id === 'voice' ? 'bg-[#30d158]' : 'bg-amber-400'
                       }`}
                     />
                   ) : null}
@@ -2500,6 +2506,11 @@ export default function App() {
             reportText={reportText}
           />
         )}
+
+        {/* TAB: Real-Time DSP Voice Changer (kept mounted so live voice keeps running across tab switches) */}
+        <div className={activeTab === 'voice' ? '' : 'hidden'}>
+          <VoiceChangerView lang={lang} onActiveChange={setIsVoiceLive} />
+        </div>
 
         {/* TAB 5: Desktop Companion (Health, Wellness & Bedtime Guard) */}
         {activeTab === 'companion' && (
