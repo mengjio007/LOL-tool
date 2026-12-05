@@ -41,6 +41,110 @@ export interface DeathVideoConfig {
   volume: number; // 0-100
   autoCloseOnRespawn: boolean;
   showCountdown: boolean;
+  minRespawnSeconds: number;
+}
+
+export interface AramBenchConfig {
+  enabled: boolean;
+  autoSwap: boolean;
+  favoriteChampions: number[];
+}
+
+export interface TiltGuardConfig {
+  enabled: boolean;
+  pauseAutoQueueOnTilt: boolean;
+  lossStreakLimit: number;
+}
+
+export interface SoundPackConfig {
+  enabled: boolean;
+  volume: number;
+  firstBlood: boolean;
+  multiKill: boolean;
+  objectiveSteal: boolean;
+  deathStreak: boolean;
+}
+
+export interface WellnessConfig {
+  breakReminderEnabled: boolean;
+  breakIntervalMinutes: number;
+  bedtimeEnabled: boolean;
+  bedtimeHour: number;
+  bedtimeMinute: number;
+  maxGamesTonight: number;
+  autoShutdownAfterMatch: boolean;
+}
+
+export interface FriendChatConfig {
+  enabled: boolean;
+  soundEnabled: boolean;
+  volume: number;
+}
+
+export interface SystemHealth {
+  cpuPercent: number;
+  memUsedGb: number;
+  memTotalGb: number;
+  memPercent: number;
+  pingMs: number;
+  jitterMs: number;
+  networkStatus: 'excellent' | 'good' | 'unstable' | 'offline' | string;
+  probeTarget: string;
+  checkedAt: string;
+}
+
+export interface FriendInfo {
+  pid: string;
+  puuid: string;
+  summonerId: number;
+  name: string;
+  gameName: string;
+  gameTag: string;
+  availability: string; // "chat", "dnd", "away", "mobile", "offline"
+  statusMessage: string;
+  gameStatus: string;
+  groupName: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  fromPid: string;
+  fromSummonerId: number;
+  body: string;
+  timestamp: string;
+  type: string;
+  isSelf: boolean;
+}
+
+export interface TodayStats {
+  date: string;
+  games: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  currentStreak: number;
+  avgKda: number;
+  tiltWarning: boolean;
+}
+
+export interface ChampionOption {
+  id: number;
+  name: string;
+}
+
+export interface GameEvent {
+  type: string;
+  count: number;
+  actor: string;
+}
+
+export interface PlayerNote {
+  puuid: string;
+  summonerName: string;
+  tag: 'carry' | 'troll' | 'toxic' | 'afk' | 'note' | string;
+  note: string;
+  updatedAt?: string;
 }
 
 export interface Config {
@@ -57,6 +161,11 @@ export interface Config {
   fontScale?: 'auto' | 'compact' | 'standard' | 'large' | 'extra-large';
   algorithm: AlgorithmConfig;
   deathVideo: DeathVideoConfig;
+  aramBench?: AramBenchConfig;
+  tiltGuard?: TiltGuardConfig;
+  soundPack?: SoundPackConfig;
+  wellness?: WellnessConfig;
+  friendChat?: FriendChatConfig;
 }
 
 export interface DeathInfo {
@@ -64,6 +173,7 @@ export interface DeathInfo {
   respawnTimer: number;
   championName: string;
   summonerName: string;
+  isTest?: boolean;
 }
 
 export interface SummonerInfo {
@@ -79,6 +189,10 @@ export interface ServiceStatus {
   port: number;
   phase: string;
   summoner?: SummonerInfo | null;
+  statusMessage?: string;
+  lobbyMembers?: number;
+  lobbyReady?: boolean;
+  targetMembers?: number;
 }
 
 export interface LogEntry {
@@ -133,6 +247,10 @@ export interface PlayerAnalysis {
   isTilted?: boolean;
   tags: string[];
   topChampions: ChampionStat[];
+  premadeGroup?: string;
+  premadeSize?: number;
+  userTag?: string;
+  userNote?: string;
 }
 
 export interface MatchAnalysisResult {
@@ -178,12 +296,50 @@ export const defaultAlgorithmConfig: AlgorithmConfig = {
 };
 
 export const defaultDeathVideoConfig: DeathVideoConfig = {
-  enabled: true,
+  enabled: false,
   source: 'local',
   localFolder: '',
   volume: 40,
   autoCloseOnRespawn: true,
   showCountdown: true,
+  minRespawnSeconds: 15,
+};
+
+export const defaultAramBenchConfig: AramBenchConfig = {
+  enabled: false,
+  autoSwap: true,
+  favoriteChampions: [],
+};
+
+export const defaultTiltGuardConfig: TiltGuardConfig = {
+  enabled: true,
+  pauseAutoQueueOnTilt: false,
+  lossStreakLimit: 3,
+};
+
+export const defaultSoundPackConfig: SoundPackConfig = {
+  enabled: false,
+  volume: 70,
+  firstBlood: true,
+  multiKill: true,
+  objectiveSteal: true,
+  deathStreak: true,
+};
+
+export const defaultWellnessConfig: WellnessConfig = {
+  breakReminderEnabled: false,
+  breakIntervalMinutes: 60,
+  bedtimeEnabled: false,
+  bedtimeHour: 0,
+  bedtimeMinute: 30,
+  maxGamesTonight: 0,
+  autoShutdownAfterMatch: false,
+};
+
+export const defaultFriendChatConfig: FriendChatConfig = {
+  enabled: false,
+  soundEnabled: true,
+  volume: 75,
 };
 
 // Safely access Wails runtime and bound methods
@@ -208,6 +364,20 @@ declare global {
           GetMatchAnalysis: () => Promise<MatchAnalysisResult>;
           SendChatMessage: (msg: string) => Promise<void>;
           GenerateHorseReport: () => Promise<string>;
+          GenerateHorseReportWithMode: (mode: string) => Promise<string>;
+          GetAppVersion: () => Promise<string>;
+          GetPlayerNotes: () => Promise<PlayerNote[]>;
+          UpsertPlayerNote: (puuid: string, summonerName: string, tag: string, note: string) => Promise<void>;
+          DeletePlayerNote: (puuid: string) => Promise<void>;
+          GetTodayStats: () => Promise<TodayStats>;
+          GetChampionOptions: () => Promise<ChampionOption[]>;
+          TriggerTestGameEvent: (eventType: string) => Promise<void>;
+          GetSystemHealth: () => Promise<SystemHealth>;
+          CancelScheduledShutdown: () => Promise<void>;
+          GetFriends: () => Promise<FriendInfo[]>;
+          GetFriendMessages: (friendPid: string) => Promise<ChatMessage[]>;
+          SendFriendMessage: (friendPid: string, body: string) => Promise<ChatMessage>;
+          InviteFriendToLobby: (summonerId: number) => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -239,6 +409,34 @@ declare global {
   }
 }
 
+// Multi-subscriber hub so Wails v2 EventsOn cleanup in one component never wipes another component's listener
+const eventSubscribers = new Map<string, Set<(...args: any[]) => void>>();
+
+function subscribeWailsEvent(eventName: string, callback: (...args: any[]) => void): () => void {
+  let subs = eventSubscribers.get(eventName);
+  if (!subs) {
+    subs = new Set();
+    eventSubscribers.set(eventName, subs);
+    if (window.runtime?.EventsOn) {
+      window.runtime.EventsOn(eventName, (...args: any[]) => {
+        const current = eventSubscribers.get(eventName);
+        if (!current) return;
+        current.forEach((cb) => {
+          try {
+            cb(...args);
+          } catch {
+            // isolate subscriber errors
+          }
+        });
+      });
+    }
+  }
+  subs.add(callback);
+  return () => {
+    subs?.delete(callback);
+  };
+}
+
 export const WailsBridge = {
   async getConfig(): Promise<Config> {
     if (window.go?.main?.App?.GetConfig) {
@@ -247,6 +445,11 @@ export const WailsBridge = {
         ...cfg,
         algorithm: cfg.algorithm || defaultAlgorithmConfig,
         deathVideo: cfg.deathVideo || defaultDeathVideoConfig,
+        aramBench: cfg.aramBench || defaultAramBenchConfig,
+        tiltGuard: cfg.tiltGuard || defaultTiltGuardConfig,
+        soundPack: cfg.soundPack || defaultSoundPackConfig,
+        wellness: cfg.wellness || defaultWellnessConfig,
+        friendChat: cfg.friendChat || defaultFriendChatConfig,
       };
     }
     return {
@@ -259,8 +462,13 @@ export const WailsBridge = {
       startWithOS: false,
       minimizeToTray: true,
       alwaysOnTop: false,
+      theme: 'titanium',
       algorithm: defaultAlgorithmConfig,
       deathVideo: defaultDeathVideoConfig,
+      aramBench: defaultAramBenchConfig,
+      tiltGuard: defaultTiltGuardConfig,
+      soundPack: defaultSoundPackConfig,
+      wellness: defaultWellnessConfig,
     };
   },
 
@@ -401,6 +609,135 @@ export const WailsBridge = {
       return await window.go.main.App.GenerateHorseReport();
     }
     return '';
+  },
+
+  async generateHorseReportWithMode(mode: string): Promise<string> {
+    if (window.go?.main?.App?.GenerateHorseReportWithMode) {
+      return await window.go.main.App.GenerateHorseReportWithMode(mode);
+    }
+    return this.generateHorseReport();
+  },
+
+  async getAppVersion(): Promise<string> {
+    if (window.go?.main?.App?.GetAppVersion) {
+      return await window.go.main.App.GetAppVersion();
+    }
+    return 'v2.1.0';
+  },
+
+  async getPlayerNotes(): Promise<PlayerNote[]> {
+    if (window.go?.main?.App?.GetPlayerNotes) {
+      return (await window.go.main.App.GetPlayerNotes()) || [];
+    }
+    return [];
+  },
+
+  async upsertPlayerNote(puuid: string, summonerName: string, tag: string, note: string): Promise<void> {
+    if (window.go?.main?.App?.UpsertPlayerNote) {
+      await window.go.main.App.UpsertPlayerNote(puuid, summonerName, tag, note);
+    }
+  },
+
+  async deletePlayerNote(puuid: string): Promise<void> {
+    if (window.go?.main?.App?.DeletePlayerNote) {
+      await window.go.main.App.DeletePlayerNote(puuid);
+    }
+  },
+
+  async getTodayStats(): Promise<TodayStats | null> {
+    if (window.go?.main?.App?.GetTodayStats) {
+      return await window.go.main.App.GetTodayStats();
+    }
+    return null;
+  },
+
+  async getChampionOptions(): Promise<ChampionOption[]> {
+    if (window.go?.main?.App?.GetChampionOptions) {
+      return (await window.go.main.App.GetChampionOptions()) || [];
+    }
+    return [];
+  },
+
+  async triggerTestGameEvent(eventType: string): Promise<void> {
+    if (window.go?.main?.App?.TriggerTestGameEvent) {
+      await window.go.main.App.TriggerTestGameEvent(eventType);
+    }
+  },
+
+  onGameEvent(callback: (ev: GameEvent) => void): () => void {
+    if (window.runtime?.EventsOn) {
+      return window.runtime.EventsOn('live:game_event', callback);
+    }
+    return () => {};
+  },
+
+  onAramBenchSwapped(callback: (payload: { championId: number }) => void): () => void {
+    if (window.runtime?.EventsOn) {
+      return window.runtime.EventsOn('aram:bench_swapped', callback);
+    }
+    return () => {};
+  },
+
+  async getSystemHealth(): Promise<SystemHealth | null> {
+    if (window.go?.main?.App?.GetSystemHealth) {
+      return await window.go.main.App.GetSystemHealth();
+    }
+    return null;
+  },
+
+  async cancelScheduledShutdown(): Promise<void> {
+    if (window.go?.main?.App?.CancelScheduledShutdown) {
+      await window.go.main.App.CancelScheduledShutdown();
+    }
+  },
+
+  onShutdownScheduled(callback: (payload: { seconds: number }) => void): () => void {
+    if (window.runtime?.EventsOn) {
+      return window.runtime.EventsOn('wellness:shutdown_scheduled', callback);
+    }
+    return () => {};
+  },
+
+  onBedtimeReached(callback: (payload: { reason: string; games?: number }) => void): () => void {
+    if (window.runtime?.EventsOn) {
+      return window.runtime.EventsOn('wellness:bedtime_reached', callback);
+    }
+    return () => {};
+  },
+
+  async getFriends(): Promise<FriendInfo[]> {
+    if (window.go?.main?.App?.GetFriends) {
+      return (await window.go.main.App.GetFriends()) || [];
+    }
+    return [];
+  },
+
+  async getFriendMessages(friendPid: string): Promise<ChatMessage[]> {
+    if (window.go?.main?.App?.GetFriendMessages) {
+      return (await window.go.main.App.GetFriendMessages(friendPid)) || [];
+    }
+    return [];
+  },
+
+  async sendFriendMessage(friendPid: string, body: string): Promise<ChatMessage | null> {
+    if (window.go?.main?.App?.SendFriendMessage) {
+      return await window.go.main.App.SendFriendMessage(friendPid, body);
+    }
+    return null;
+  },
+
+  async inviteFriendToLobby(summonerId: number): Promise<void> {
+    if (window.go?.main?.App?.InviteFriendToLobby) {
+      await window.go.main.App.InviteFriendToLobby(summonerId);
+    }
+  },
+
+  onFriendChatMessage(callback: (msg: ChatMessage) => void): () => void {
+    return subscribeWailsEvent('chat:message', callback);
+  },
+
+  onFriendsChanged(callback: () => void): () => void {
+    return subscribeWailsEvent('chat:friends_changed', callback);
   },
 
   async searchPlayerAnalysis(query: string): Promise<PlayerAnalysis | null> {

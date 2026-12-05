@@ -14,8 +14,10 @@ import (
 	"lol/internal/analysis"
 	"lol/internal/config"
 	"lol/internal/db"
+	"lol/internal/lcu"
 	"lol/internal/livegame"
 	"lol/internal/service"
+	"lol/internal/sysmon"
 	"lol/internal/updater"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -40,11 +42,18 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	updater.CleanupOldFiles()
 	if s, err := db.InitDB(); err == nil {
-		// 双轨容灾加载：优先检测 SQLite 中持久化存储的算法与应用设置
+		// SQLite 主存储：优先从 %APPDATA%\lol-helper\app_data.db 读取配置；首次启动自动导入旧配置并持久化
 		if val, err := s.GetSetting("app_config"); err == nil && val != "" {
 			var dbCfg config.Config
 			if err := json.Unmarshal([]byte(val), &dbCfg); err == nil {
-				_ = config.Update(dbCfg)
+				config.SetInMemory(dbCfg)
+			}
+		} else {
+			cur := config.Get()
+			config.Normalize(&cur)
+			config.SetInMemory(cur)
+			if data, err := json.Marshal(cur); err == nil {
+				_ = s.SaveSetting("app_config", string(data))
 			}
 		}
 	} else {
@@ -74,14 +83,18 @@ func (a *App) GetConfig() config.Config {
 }
 
 func (a *App) SaveConfig(cfg config.Config) error {
-	err := config.Update(cfg)
-	// 双轨容灾保存：实时持久化到 SQLite 数据库 (%APPDATA%\lol-helper\app_data.db)
+	config.SetInMemory(cfg)
+	normalized := config.Get()
 	if store := db.GetStore(); store != nil {
-		if data, err := json.Marshal(cfg); err == nil {
-			_ = store.SaveSetting("app_config", string(data))
+		if data, err := json.Marshal(normalized); err == nil {
+			return store.SaveSetting("app_config", string(data))
 		}
 	}
-	return err
+	return config.Update(normalized)
+}
+
+func (a *App) GetAppVersion() string {
+	return updater.CurrentVersion
 }
 
 func (a *App) GetStatus() service.ServiceStatus {
@@ -183,6 +196,111 @@ func (a *App) GenerateHorseReport() string {
 	return a.manager.GenerateHorseReport()
 }
 
+func (a *App) GenerateHorseReportWithMode(mode string) string {
+	if a.manager == nil {
+		return ""
+	}
+	return a.manager.GenerateHorseReportWithMode(mode)
+}
+
+func (a *App) GetPlayerNotes() ([]db.PlayerNote, error) {
+	store := db.GetStore()
+	if store == nil {
+		return []db.PlayerNote{}, nil
+	}
+	return store.GetPlayerNotes()
+}
+
+func (a *App) UpsertPlayerNote(puuid, summonerName, tag, note string) error {
+	store := db.GetStore()
+	if store == nil {
+		return fmt.Errorf("数据库未初始化")
+	}
+	return store.UpsertPlayerNote(puuid, summonerName, tag, note)
+}
+
+func (a *App) DeletePlayerNote(puuid string) error {
+	store := db.GetStore()
+	if store == nil {
+		return fmt.Errorf("数据库未初始化")
+	}
+	return store.DeletePlayerNote(puuid)
+}
+
+func (a *App) GetTodayStats() (*analysis.TodayStats, error) {
+	if a.manager == nil {
+		return &analysis.TodayStats{Date: time.Now().Format("2006-01-02")}, nil
+	}
+	return a.manager.GetTodayStats()
+}
+
+func (a *App) GetChampionOptions() []analysis.ChampionOption {
+	if a.manager == nil {
+		return analysis.DefaultAramChampions
+	}
+	return a.manager.GetChampionOptions()
+}
+
+func (a *App) TriggerTestGameEvent(eventType string) {
+	if a.ctx == nil {
+		return
+	}
+	if eventType == "" {
+		eventType = "penta_kill"
+	}
+	count := 1
+	if eventType == "triple_kill" {
+		count = 3
+	} else if eventType == "quadra_kill" {
+		count = 4
+	} else if eventType == "penta_kill" {
+		count = 5
+	} else if eventType == "death_streak" {
+		count = 3
+	}
+	wailsRuntime.EventsEmit(a.ctx, "live:game_event", livegame.GameEvent{
+		Type:  eventType,
+		Count: count,
+		Actor: "TestPlayer",
+	})
+}
+
+func (a *App) GetSystemHealth() sysmon.SystemHealth {
+	return sysmon.CheckHealth()
+}
+
+func (a *App) CancelScheduledShutdown() error {
+	return sysmon.CancelShutdown()
+}
+
+func (a *App) GetFriends() ([]lcu.FriendInfo, error) {
+	if a.manager == nil {
+		return []lcu.FriendInfo{}, nil
+	}
+	return a.manager.GetFriends()
+}
+
+func (a *App) GetFriendMessages(friendPID string) ([]lcu.ChatMessage, error) {
+	if a.manager == nil {
+		return []lcu.ChatMessage{}, nil
+	}
+	return a.manager.GetFriendMessages(friendPID)
+}
+
+func (a *App) SendFriendMessage(friendPID, body string) (*lcu.ChatMessage, error) {
+	if a.manager == nil {
+		return nil, fmt.Errorf("服务未初始化")
+	}
+	return a.manager.SendFriendMessage(friendPID, body)
+}
+
+func (a *App) InviteFriendToLobby(summonerID int64) error {
+	if a.manager == nil {
+		return fmt.Errorf("服务未初始化")
+	}
+	return a.manager.InviteFriendToLobby(summonerID)
+}
+
 func (a *App) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, error) {
 	if a.manager == nil {
 		return nil, nil
@@ -263,6 +381,7 @@ func (a *App) TriggerTestDeath(durationSec int) {
 			"respawnTimer": float64(durationSec),
 			"championName": "Aatrox",
 			"summonerName": "测试玩家",
+			"isTest":       true,
 		})
 	}
 }

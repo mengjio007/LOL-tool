@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import type { Config, UpdateInfo, AlgorithmConfig } from '../services/wailsBridge';
 import { WailsBridge, defaultAlgorithmConfig } from '../services/wailsBridge';
-import type { translations } from '../i18n/translations';
+import type { translations, Language } from '../i18n/translations';
 import { AlgorithmGuideView } from './AlgorithmGuideView';
 import appLogo from '../assets/appicon.png';
 
@@ -38,6 +38,8 @@ interface SettingsModalProps {
   onClose: () => void;
   initialTab?: SettingsTab;
   t: (typeof translations)['zh'];
+  lang?: Language;
+  appVersion?: string;
   config: Config;
   onUpdateConfig: (newCfg: Partial<Config>) => void;
   updateInfo: UpdateInfo | null;
@@ -53,6 +55,8 @@ export function SettingsModal({
   onClose,
   initialTab = 'algoConfig',
   t,
+  lang = 'zh',
+  appVersion = 'v2.1.0',
   config,
   onUpdateConfig,
   updateInfo,
@@ -197,9 +201,9 @@ export function SettingsModal({
             </div>
             <div>
               <h3 className="text-xs font-bold text-white flex items-center gap-2">
-                <span>控制与设置中心</span>
+                <span>{t.settingsCenterTitle}</span>
                 <span className="text-[10px] font-mono text-cyan-300 glass-pill px-1.5 py-0.5 rounded">
-                  v2.0.2 Pro
+                  {appVersion}
                 </span>
               </h3>
             </div>
@@ -208,10 +212,10 @@ export function SettingsModal({
           <button
             onClick={onClose}
             className="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white hover:bg-rose-500/25 border border-white/10 hover:border-rose-400/40 transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-sm active:scale-95"
-            title="关闭设置 (Esc)"
+            title={`${t.closeModalBtn} (Esc)`}
           >
             <X className="w-4 h-4" />
-            <span>关闭</span>
+            <span>{t.closeModalBtn}</span>
           </button>
         </div>
 
@@ -227,7 +231,7 @@ export function SettingsModal({
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>算法权重</span>
+            <span>{t.settingsTabAlgoConfig}</span>
           </button>
 
           {/* Tab: Appearance & Typography */}
@@ -240,7 +244,7 @@ export function SettingsModal({
             }`}
           >
             <Palette className="w-3.5 h-3.5 text-purple-400" />
-            <span>界面与字体</span>
+            <span>{t.settingsTabAppearance}</span>
           </button>
 
           {/* Tab: Updates */}
@@ -253,7 +257,7 @@ export function SettingsModal({
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-            <span>版本更新</span>
+            <span>{t.settingsTabUpdates}</span>
             {updateInfo?.hasUpdate && (
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             )}
@@ -269,7 +273,7 @@ export function SettingsModal({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5 text-[#0ac8b9]" />
-            <span>算法解读</span>
+            <span>{t.settingsTabAlgorithm}</span>
           </button>
 
           {/* Tab: Changelog */}
@@ -619,7 +623,7 @@ export function SettingsModal({
                     <button
                       onClick={() => onUpdateConfig({ theme: 'azure' })}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        (config.theme || 'azure') === 'azure'
+                        config.theme === 'azure'
                           ? 'bg-blue-500/15 border-blue-400 shadow-[0_0_14px_rgba(37,99,235,0.35)] ring-1 ring-blue-400/30'
                           : 'bg-black/40 border-white/10 hover:border-white/20'
                       }`}
@@ -683,7 +687,7 @@ export function SettingsModal({
                   <button
                     onClick={() => onUpdateConfig({ theme: 'titanium' })}
                     className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      config.theme === 'titanium'
+                      (config.theme || 'titanium') === 'titanium'
                         ? 'bg-slate-700/30 border-slate-400 shadow-[0_0_14px_rgba(148,163,184,0.35)] ring-1 ring-slate-400/40'
                         : 'bg-black/40 border-white/10 hover:border-white/20'
                     }`}
@@ -879,11 +883,11 @@ export function SettingsModal({
               <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="text-[11px] text-slate-400">当前版本: v2.0.2</div>
+                    <div className="text-[11px] text-slate-400">{t.currentVersionText}: {appVersion}</div>
                     <div className="text-sm font-bold text-[#f0e6d2] mt-0.5 flex items-center gap-2">
-                      <span>v2.0.2 正式版</span>
+                      <span>{appVersion}</span>
                       <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded font-mono">
-                        稳定迭代
+                        {t.stableReleaseBadge}
                       </span>
                     </div>
                   </div>
@@ -894,7 +898,7 @@ export function SettingsModal({
                     className="py-1.5 px-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                    <span>{isCheckingUpdate ? '正在检查...' : '立即检查更新'}</span>
+                    <span>{isCheckingUpdate ? t.checkingUpdate : t.checkUpdateNowBtn}</span>
                   </button>
                 </div>
               </div>
@@ -947,9 +951,11 @@ export function SettingsModal({
                 <div className="rounded-xl border border-white/10 bg-black/30 p-4 flex items-center gap-3 text-slate-300">
                   <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                   <div>
-                    <div className="font-bold text-xs text-white">当前已是最新版本</div>
+                    <div className="font-bold text-xs text-white">{t.upToDateTitle}</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      你的助手版本为 v2.0.2，享受最新的纯白主体现代美学、全局等比自适应缩放与零白屏防御体系。
+                      {lang === 'en'
+                        ? `Running ${appVersion} with SQLite config & player watchlist, premade squad radar, lockfile fallback, and refreshed UI.`
+                        : `当前运行 ${appVersion}，支持 SQLite 统一配置与避坑本、开黑车队识别、lockfile 兜底与全新分层 UI。`}
                     </div>
                   </div>
                 </div>
@@ -965,15 +971,48 @@ export function SettingsModal({
           {/* TAB 5: Changelog */}
           {activeTab === 'changelog' && (
             <div className="space-y-3 text-xs">
-              {/* v2.0.2 */}
-              <div className="rounded-xl border border-blue-500/60 bg-gradient-to-br from-[#101c38] to-[#091428] p-4 space-y-2 shadow-lg">
+              {/* v2.1.0 */}
+              <div className="rounded-xl border border-cyan-500/60 bg-gradient-to-br from-[#101c38] to-[#091428] p-4 space-y-2 shadow-lg">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-blue-300 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-blue-400" />
-                    <span>v2.0.2 纯白主体美学与全局自适应升级</span>
+                  <span className="font-bold text-sm text-cyan-300 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-cyan-400" />
+                    <span>v2.1.0 SQLite 统一配置、开黑车队识别、避坑本与 UI 焕新</span>
                   </span>
-                  <span className="text-[10px] font-mono text-blue-300 bg-blue-500/20 px-2 py-0.5 rounded border border-blue-500/40 font-bold">
-                    当前版本
+                  <span className="text-[10px] font-mono text-cyan-300 bg-cyan-500/20 px-2 py-0.5 rounded border border-cyan-500/40 font-bold">
+                    {t.currentVersionText}
+                  </span>
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-slate-200 text-[11px] leading-relaxed">
+                  <li><strong className="text-cyan-300">SQLite 统一配置存储 + 玩家避坑本</strong>：应用配置统一持久化到 %APPDATA%\lol-helper\app_data.db（自动迁移旧 config.json），新增按 PUUID 存储的避坑/大腿备注，再次排到自动高亮预警。</li>
+                  <li><strong className="text-indigo-300">开黑车队自动识别</strong>：交叉比对近期对局记录，自动标注同队双排/三排/五黑车队，零额外 LCU 请求。</li>
+                  <li><strong className="text-amber-300">战报 3 模板切换 + 单人一键复制</strong>：支持「全队马匹 / 简短汇总 / 连胜车队预警」即时切换，雷达卡片支持一键复制单人战绩。</li>
+                  <li><strong className="text-emerald-300">lockfile 免提权兜底 + 状态透出</strong>：支持普通权限回退读取客户端 lockfile，并在界面清晰展示断连原因与房间就绪进度。</li>
+                  <li><strong className="text-rose-300">死亡视频复活时长阈值 + 全量中英双语 + UI 焕新</strong>：新增最低复活时长防打扰阈值，重构分层卡片视觉，同步补全中英文切换翻译。</li>
+                </ul>
+              </div>
+
+              {/* v2.0.3 */}
+              <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs text-blue-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                    <span>v2.0.3 提权识别、逐个队友战报与默认体验优化</span>
+                  </span>
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-slate-200 text-[11px] leading-relaxed">
+                  <li><strong className="text-blue-300">默认自动 UAC 提权</strong>：内置 Windows 管理员清单，直接双击即可稳定识别 WeGame / 英雄联盟客户端。</li>
+                  <li><strong className="text-cyan-300">选人战报逐个展示队友马匹</strong>：发送与复制战报默认列出每位队友的马匹档位、胜率与 KDA。</li>
+                  <li><strong className="text-slate-300">默认主题切换为「钛空中灰」</strong>：首次启动默认采用护眼中性灰风格（保留已保存的个人主题配置）。</li>
+                  <li><strong className="text-emerald-300">死亡视频默认关闭</strong>：局内阵亡解压视频弹窗默认关闭，按需在面板手动开启。</li>
+                </ul>
+              </div>
+
+              {/* v2.0.2 */}
+              <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs text-blue-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                    <span>v2.0.2 纯白主体美学与全局自适应升级</span>
                   </span>
                 </div>
                 <ul className="list-disc list-inside space-y-1 text-slate-200 text-[11px] leading-relaxed">

@@ -227,32 +227,30 @@
      灵感源自 GitHub Dark Dimmed & macOS 空间冷灰，柔和不刺眼，久看不累
      ======================================================== */
   [data-theme="titanium"] {
-    --theme-bg: #22272e;
-    --theme-header-bg: #1c2128;
-    --theme-nav-bg: #1e232a;
-    --theme-tab-pill-bg: #161a20;
-    --theme-card-bg: rgba(45, 51, 59, 0.90);
-    --theme-card-hover: rgba(55, 62, 71, 0.96);
-    --theme-dropdown-bg: #252b34;
-    --theme-text: #adbac7;
+    --theme-bg: #1c1f24;
+    --theme-header-bg: #16191e;
+    --theme-nav-bg: #16191e;
+    --theme-tab-pill-bg: #12151a;
+    --theme-card-bg: #242830;
+    --theme-card-hover: #2b303a;
+    --theme-dropdown-bg: #22262e;
+    --theme-text: #e6edf3;
 
-    /* Titanium Metallic Slate Colors */
-    --theme-primary: #94a3b8;           /* 钛金质感中灰 */
-    --theme-primary-hover: #cbd5e1;
-    --theme-secondary: #64748b;         /* 工业质感冷灰 */
-    --theme-border: rgba(148, 163, 184, 0.24);
-    --theme-border-highlight: #94a3b8;
-    --theme-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    /* Apple Sequoia Matte Titanium + System Blue Accent */
+    --theme-primary: #0a84ff;
+    --theme-primary-hover: #409cff;
+    --theme-secondary: #64d2ff;
+    --theme-border: rgba(255, 255, 255, 0.08);
+    --theme-border-highlight: rgba(10, 132, 255, 0.45);
+    --theme-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
 
-    /* Solid Opaque Active Tab Button */
-    --theme-tab-active-bg: linear-gradient(135deg, #475569 0%, #334155 100%);
-    --theme-tab-active-text: #f8fafc;
-    --theme-tab-active-shadow: 0 4px 14px rgba(15, 23, 42, 0.35);
+    --theme-tab-active-bg: #0a84ff;
+    --theme-tab-active-text: #ffffff;
+    --theme-tab-active-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
 
-    /* Ambient Glow Orbs */
-    --orb-color-1: rgba(148, 163, 184, 0.12);
-    --orb-color-2: rgba(100, 116, 139, 0.10);
-    --orb-color-3: rgba(71, 85, 105, 0.08);
+    --orb-color-1: transparent;
+    --orb-color-2: transparent;
+    --orb-color-3: transparent;
   }
 
   /* ========================================================
@@ -349,42 +347,106 @@
   background: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Solid Frosted Glass Cards (Non-Muddy) */
+/* Apple HIG Inspired Smooth Surfaces & Transitions */
+@keyframes appleFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.apple-fade-in {
+  animation: appleFadeSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.apple-sidebar {
+  background: var(--theme-header-bg);
+  border-right: 1px solid var(--theme-border);
+}
+
+.apple-sidebar-item {
+  transition: background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+}
+
+.apple-sidebar-item-active {
+  background: var(--theme-tab-active-bg);
+  color: var(--theme-tab-active-text);
+  box-shadow: var(--theme-tab-active-shadow);
+}
+
+.apple-group {
+  background: var(--theme-card-bg);
+  border: 1px solid var(--theme-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), var(--theme-inner-glow);
+  overflow: hidden;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.apple-group-row {
+  padding: 13px 16px;
+  transition: background-color 0.15s ease;
+}
+
+.apple-group-row + .apple-group-row {
+  border-top: 1px solid var(--theme-border);
+}
+
+.apple-segmented {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+[data-theme="azure"] .apple-segmented,
+[data-theme="iris"] .apple-segmented,
+[data-theme="slate-white"] .apple-segmented {
+  background: rgba(15, 23, 42, 0.06);
+}
+
 .glass-panel {
   background: var(--theme-card-bg);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
   border: 1px solid var(--theme-border);
-  box-shadow: 0 12px 32px 0 rgba(0, 0, 0, 0.45), var(--theme-inner-glow);
-  transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14), var(--theme-inner-glow);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card {
   background: var(--theme-card-bg);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid var(--theme-border);
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.35), var(--theme-inner-glow);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), var(--theme-inner-glow);
+  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
   background: var(--theme-card-hover);
   border-color: var(--theme-border-highlight);
-  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.55);
+}
+
+.surface-inset {
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--theme-border);
+}
+
+[data-theme="azure"] .surface-inset,
+[data-theme="iris"] .surface-inset,
+[data-theme="slate-white"] .surface-inset {
+  background: rgba(15, 23, 42, 0.04);
 }
 
 .glass-pill {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--theme-border);
-  box-shadow: var(--theme-inner-glow);
-  transition: all 0.18s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .glass-pill:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.11);
   border-color: var(--theme-border-highlight);
 }
 

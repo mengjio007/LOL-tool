@@ -21,16 +21,25 @@ type DeathInfo struct {
 	SummonerName string  `json:"summonerName"`
 }
 
+type GameEvent struct {
+	Type  string `json:"type"` // "first_blood", "triple_kill", "quadra_kill", "penta_kill", "objective_steal", "death_streak"
+	Count int    `json:"count"`
+	Actor string `json:"actor"`
+}
+
 type LiveMonitor struct {
-	client     *http.Client
-	running    bool
-	stopCh     chan struct{}
-	mu         sync.Mutex
-	wasDead    bool
-	onDeath    func(info DeathInfo)
-	onRespawn  func()
-	onTick     func(info DeathInfo)
-	activeName string
+	client            *http.Client
+	running           bool
+	stopCh            chan struct{}
+	mu                sync.Mutex
+	wasDead           bool
+	onDeath           func(info DeathInfo)
+	onRespawn         func()
+	onTick            func(info DeathInfo)
+	onEvent           func(ev GameEvent)
+	activeName        string
+	seenEvents        map[int]bool
+	consecutiveDeaths int
 }
 
 func NewLiveMonitor() *LiveMonitor {
@@ -54,6 +63,12 @@ func (m *LiveMonitor) SetCallbacks(onDeath func(info DeathInfo), onRespawn func(
 	m.onTick = onTick
 }
 
+func (m *LiveMonitor) SetEventCallback(onEvent func(ev GameEvent)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onEvent = onEvent
+}
+
 func (m *LiveMonitor) Start() {
 	m.mu.Lock()
 	if m.running {
@@ -63,6 +78,9 @@ func (m *LiveMonitor) Start() {
 	m.running = true
 	m.stopCh = make(chan struct{})
 	m.wasDead = false
+	m.activeName = ""
+	m.seenEvents = make(map[int]bool)
+	m.consecutiveDeaths = 0
 	m.mu.Unlock()
 
 	go m.pollLoop()
@@ -89,6 +107,7 @@ func (m *LiveMonitor) pollLoop() {
 			return
 		case <-ticker.C:
 			m.checkState()
+			m.checkGameEvents()
 		}
 	}
 }
@@ -204,6 +223,106 @@ func (m *LiveMonitor) checkState() {
 		if onTick != nil {
 			onTick(info)
 		}
+	}
+}
+
+type rawLiveEvent struct {
+	EventID    int    `json:"EventID"`
+	EventName  string `json:"EventName"`
+	KillerName string `json:"KillerName"`
+	VictimName string `json:"VictimName"`
+	Recipient  string `json:"Recipient"`
+	KillStreak int    `json:"KillStreak"`
+	Stolen     string `json:"Stolen"`
+}
+
+func matchPlayerName(candidate, activeName string) bool {
+	if candidate == "" || activeName == "" {
+		return false
+	}
+	return strings.EqualFold(candidate, activeName) || strings.Contains(strings.ToLower(candidate), strings.ToLower(activeName))
+}
+
+func evaluateLiveEvent(ev rawLiveEvent, activeName string, consecutiveDeaths *int) *GameEvent {
+	switch ev.EventName {
+	case "FirstBlood":
+		if matchPlayerName(ev.Recipient, activeName) {
+			return &GameEvent{Type: "first_blood", Count: 1, Actor: activeName}
+		}
+	case "Multikill":
+		if matchPlayerName(ev.KillerName, activeName) && ev.KillStreak >= 3 {
+			evType := "triple_kill"
+			if ev.KillStreak == 4 {
+				evType = "quadra_kill"
+			} else if ev.KillStreak >= 5 {
+				evType = "penta_kill"
+			}
+			return &GameEvent{Type: evType, Count: ev.KillStreak, Actor: activeName}
+		}
+	case "BaronKill", "DragonKill", "HeraldKill":
+		if matchPlayerName(ev.KillerName, activeName) && strings.EqualFold(ev.Stolen, "True") {
+			return &GameEvent{Type: "objective_steal", Count: 1, Actor: activeName}
+		}
+	case "ChampionKill":
+		if matchPlayerName(ev.KillerName, activeName) {
+			*consecutiveDeaths = 0
+		} else if matchPlayerName(ev.VictimName, activeName) {
+			*consecutiveDeaths++
+			if *consecutiveDeaths >= 3 {
+				return &GameEvent{Type: "death_streak", Count: *consecutiveDeaths, Actor: activeName}
+			}
+		}
+	}
+	return nil
+}
+
+func (m *LiveMonitor) checkGameEvents() {
+	m.mu.Lock()
+	onEvent := m.onEvent
+	activeName := m.activeName
+	m.mu.Unlock()
+	if onEvent == nil || activeName == "" {
+		return
+	}
+
+	resp, err := m.client.Get("https://127.0.0.1:2999/liveclientdata/eventdata")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		if resp != nil {
+			resp.Body.Close()
+		}
+		return
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		return
+	}
+
+	var payload struct {
+		Events []rawLiveEvent `json:"Events"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return
+	}
+
+	m.mu.Lock()
+	if m.seenEvents == nil {
+		m.seenEvents = make(map[int]bool)
+	}
+	var triggered []GameEvent
+	for _, ev := range payload.Events {
+		if m.seenEvents[ev.EventID] {
+			continue
+		}
+		m.seenEvents[ev.EventID] = true
+		if ge := evaluateLiveEvent(ev, activeName, &m.consecutiveDeaths); ge != nil {
+			triggered = append(triggered, *ge)
+		}
+	}
+	m.mu.Unlock()
+
+	for _, ge := range triggered {
+		onEvent(ge)
 	}
 }
 

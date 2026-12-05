@@ -6,6 +6,10 @@ export function AcceptMatch() {
   return window['go']['main']['App']['AcceptMatch']();
 }
 
+export function CancelScheduledShutdown() {
+  return window['go']['main']['App']['CancelScheduledShutdown']();
+}
+
 export function CheckForUpdate() {
   return window['go']['main']['App']['CheckForUpdate']();
 }
@@ -26,6 +30,10 @@ export function CloseWebVideoWindow() {
   return window['go']['main']['App']['CloseWebVideoWindow']();
 }
 
+export function DeletePlayerNote(arg1) {
+  return window['go']['main']['App']['DeletePlayerNote'](arg1);
+}
+
 export function DownloadAndApplyUpdate(arg1) {
   return window['go']['main']['App']['DownloadAndApplyUpdate'](arg1);
 }
@@ -34,8 +42,28 @@ export function GenerateHorseReport() {
   return window['go']['main']['App']['GenerateHorseReport']();
 }
 
+export function GenerateHorseReportWithMode(arg1) {
+  return window['go']['main']['App']['GenerateHorseReportWithMode'](arg1);
+}
+
+export function GetAppVersion() {
+  return window['go']['main']['App']['GetAppVersion']();
+}
+
+export function GetChampionOptions() {
+  return window['go']['main']['App']['GetChampionOptions']();
+}
+
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
+}
+
+export function GetFriendMessages(arg1) {
+  return window['go']['main']['App']['GetFriendMessages'](arg1);
+}
+
+export function GetFriends() {
+  return window['go']['main']['App']['GetFriends']();
 }
 
 export function GetLogs() {
@@ -46,12 +74,24 @@ export function GetMatchAnalysis() {
   return window['go']['main']['App']['GetMatchAnalysis']();
 }
 
+export function GetPlayerNotes() {
+  return window['go']['main']['App']['GetPlayerNotes']();
+}
+
 export function GetRandomVideoURL(arg1) {
   return window['go']['main']['App']['GetRandomVideoURL'](arg1);
 }
 
 export function GetStatus() {
   return window['go']['main']['App']['GetStatus']();
+}
+
+export function GetSystemHealth() {
+  return window['go']['main']['App']['GetSystemHealth']();
+}
+
+export function GetTodayStats() {
+  return window['go']['main']['App']['GetTodayStats']();
 }
 
 export function GetVideoHistory() {
@@ -64,6 +104,10 @@ export function GetVideoPlatforms() {
 
 export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
+}
+
+export function InviteFriendToLobby(arg1) {
+  return window['go']['main']['App']['InviteFriendToLobby'](arg1);
 }
 
 export function IsWindowMaximized() {
@@ -102,6 +146,10 @@ export function SendChatMessage(arg1) {
   return window['go']['main']['App']['SendChatMessage'](arg1);
 }
 
+export function SendFriendMessage(arg1, arg2) {
+  return window['go']['main']['App']['SendFriendMessage'](arg1, arg2);
+}
+
 export function SetActiveVideoPlatform(arg1) {
   return window['go']['main']['App']['SetActiveVideoPlatform'](arg1);
 }
@@ -134,10 +182,18 @@ export function TriggerTestDeath(arg1) {
   return window['go']['main']['App']['TriggerTestDeath'](arg1);
 }
 
+export function TriggerTestGameEvent(arg1) {
+  return window['go']['main']['App']['TriggerTestGameEvent'](arg1);
+}
+
 export function TriggerTestRespawn() {
   return window['go']['main']['App']['TriggerTestRespawn']();
 }
 
 export function UpdateVideoPlatformConfig(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['UpdateVideoPlatformConfig'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function UpsertPlayerNote(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UpsertPlayerNote'](arg1, arg2, arg3, arg4);
 }

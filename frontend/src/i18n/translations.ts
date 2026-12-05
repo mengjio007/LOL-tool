@@ -4,7 +4,7 @@ export const translations = {
   zh: {
     // Header
     appTitle: 'LOL 智能助手',
-    version: 'v2.0.2',
+    version: 'v2.1.0',
     alwaysOnTop: '窗口置顶',
     unpin: '取消置顶',
     minimize: '最小化',
@@ -148,7 +148,7 @@ export const translations = {
 
     // Footer
     backgroundActive: '后台静默监控已启用',
-    footerBrand: 'LOL 智能助手 v2.0.2 · 极简轻量·静默守护',
+    footerBrand: 'LOL 智能助手 {version} · 极简轻量·静默守护',
 
     // Updates
     checkUpdate: '检查更新',
@@ -259,11 +259,66 @@ export const translations = {
     openLinkBtn: '浏览器打开',
     copyLinkBtn: '复制链接',
     aboutAppDesc: 'LOL 智能助手是一款基于 Wails v2 + React 19 构建的超轻量级英雄联盟桌面工具，零内存注入，不修改任何游戏文件，100% 绿色安全。',
+
+    // v2.1.0 UI & i18n Complete Keys
+    themeSwitcherTitle: '切换视觉色彩主题',
+    selectThemeLabel: '选择色彩风格',
+    instantApplyBadge: '实时生效',
+    settingsCenterTitle: '控制与设置中心',
+    miniModeTitle: '进入极简局内悬浮条 (380×52)',
+    algoWeightsLabel: '算法权重',
+    algoCustom: '已自定义',
+    algoOfficial: '官方平衡',
+    checkVersionTooltip: '点击查看版本与更新',
+    disabledBadge: '未开启',
+    videoSourceTip: '选择阵亡时优先唤起的内容形态',
+    minRespawnLabel: '最低复活时长阈值',
+    minRespawnDesc: '仅当复活倒计时达到该时长才弹出死亡视频，避免前期几秒短复活被反复打断',
+    minRespawnUnit: '秒',
+    localFolderEmptyWarn: '尚未选择本地视频文件夹，阵亡时将无法播放本地视频',
+    switchToWebVideo: '改用网页短视频',
+    lobbyProgressLabel: '房间就绪进度',
+    lobbyReadyNow: '全员就绪',
+    lobbyWaitingMore: '等待队友',
+    reportModeTeammates: '全队马匹',
+    reportModeSummary: '简短汇总',
+    reportModeStreaks: '连胜/车队预警',
+    copySinglePlayer: '复制该玩家战绩',
+    copiedSinglePlayer: '已复制',
+    premadeSquadBadge: '车队 {group} · {size}排',
+    noteBtnAdd: '备注',
+    noteBtnEdit: '已标记',
+    noteModalTitle: '玩家备注 / 避坑本',
+    noteTagCarry: '真大腿',
+    noteTagTroll: '避坑/摆烂',
+    noteTagToxic: '嘴臭/压力怪',
+    noteTagAfk: '挂机/秒退',
+    noteTagNote: '普通备注',
+    notePlaceholder: '写一句备注（例如：亚索绝活 / 逆风就点 / 靠谱前排）...',
+    noteSave: '保存到 SQLite',
+    noteDelete: '删除标记',
+    notebookTitle: '玩家避坑本 (SQLite)',
+    notebookEmpty: '暂无玩家备注，可在对局雷达卡片中点击「备注」一键记录',
+    settingsTabAlgoConfig: '算法权重',
+    settingsTabAppearance: '外观与主题',
+    closeModalBtn: '关闭',
+    currentVersionText: '当前版本',
+    stableReleaseBadge: '稳定迭代',
+    checkUpdateNowBtn: '立即检查更新',
+    upToDateTitle: '当前已是最新版本',
+    themeAzureName: '晴空蓝白',
+    themeIrisName: '蓝紫白',
+    themeSlateWhiteName: '极简白灰',
+    themeTitaniumName: '钛空中灰',
+    themeHextechName: '官方黑金',
+    themeAuroraName: '冷炭极光',
+    themeArcaneName: '双城赛博',
+    themeCrimsonName: '诺克萨斯',
   },
   en: {
     // Header
     appTitle: 'LOL Smart Assistant',
-    version: 'v2.0.2',
+    version: 'v2.1.0',
     alwaysOnTop: 'Always on Top',
     unpin: 'Unpin',
     minimize: 'Minimize',
@@ -407,7 +462,7 @@ export const translations = {
 
     // Footer
     backgroundActive: 'Background monitoring active',
-    footerBrand: 'LOL Smart Assistant v2.0.2 · Lightweight & Non-intrusive',
+    footerBrand: 'LOL Smart Assistant {version} · Lightweight & Non-intrusive',
 
     // Updates
     checkUpdate: 'Check for Updates',
@@ -518,8 +573,80 @@ export const translations = {
     openLinkBtn: 'Open in Browser',
     copyLinkBtn: 'Copy URL',
     aboutAppDesc: 'LOL Smart Assistant is an ultra-lightweight League of Legends desktop companion built on Wails v2 + React 19. 100% Zero-Memory-Injection and Vanguard safe.',
+
+    // v2.1.0 UI & i18n Complete Keys
+    themeSwitcherTitle: 'Switch Color Theme',
+    selectThemeLabel: 'Color Theme',
+    instantApplyBadge: 'Instant',
+    settingsCenterTitle: 'Control & Settings',
+    miniModeTitle: 'Switch to In-Game Mini Bar (380×52)',
+    algoWeightsLabel: 'Weights',
+    algoCustom: 'Custom',
+    algoOfficial: 'Balanced',
+    checkVersionTooltip: 'View version & updates',
+    disabledBadge: 'Off',
+    videoSourceTip: 'Choose what opens when your champion dies in game',
+    minRespawnLabel: 'Min Respawn Threshold',
+    minRespawnDesc: 'Only trigger death video when respawn timer meets this threshold, avoiding interruptions on short early deaths',
+    minRespawnUnit: 's',
+    localFolderEmptyWarn: 'No local video folder selected yet. Pick a folder or switch to web video.',
+    switchToWebVideo: 'Switch to Web Video',
+    lobbyProgressLabel: 'Lobby Progress',
+    lobbyReadyNow: 'Ready',
+    lobbyWaitingMore: 'Waiting',
+    reportModeTeammates: 'All Allies',
+    reportModeSummary: 'Summary',
+    reportModeStreaks: 'Streaks & Squads',
+    copySinglePlayer: 'Copy player stats',
+    copiedSinglePlayer: 'Copied',
+    premadeSquadBadge: 'Squad {group} · {size}P',
+    noteBtnAdd: 'Note',
+    noteBtnEdit: 'Tagged',
+    noteModalTitle: 'Player Note / Watchlist',
+    noteTagCarry: 'Carry',
+    noteTagTroll: 'Avoid / Int',
+    noteTagToxic: 'Toxic',
+    noteTagAfk: 'AFK / Dodge',
+    noteTagNote: 'Note',
+    notePlaceholder: 'Add a quick note (e.g., Great frontline / Tilts easily)...',
+    noteSave: 'Save to SQLite',
+    noteDelete: 'Remove',
+    notebookTitle: 'Player Watchlist (SQLite)',
+    notebookEmpty: 'No saved notes yet. Click "Note" on any player card in Match Radar to tag them.',
+    settingsTabAlgoConfig: 'Weights',
+    settingsTabAppearance: 'Appearance',
+    closeModalBtn: 'Close',
+    currentVersionText: 'Current Version',
+    stableReleaseBadge: 'Stable',
+    checkUpdateNowBtn: 'Check Updates',
+    upToDateTitle: 'You are up to date',
+    themeAzureName: 'Azure Light',
+    themeIrisName: 'Iris Violet',
+    themeSlateWhiteName: 'Slate White',
+    themeTitaniumName: 'Titanium Gray',
+    themeHextechName: 'Hextech Gold',
+    themeAuroraName: 'Aurora Frost',
+    themeArcaneName: 'Arcane Zaun',
+    themeCrimsonName: 'Noxus Crimson',
   },
 };
+
+export function translateStatusMessage(msg: string, lang: Language): string {
+  if (!msg || lang === 'zh') return msg;
+  if (msg.includes('未检测到英雄联盟客户端') || msg.includes('未找到客户端进程')) {
+    return 'League of Legends client not detected (LeagueClientUx.exe)';
+  }
+  if (msg.includes('可能需要管理员权限') || msg.includes('权限不足')) {
+    return 'Cannot access client process (Administrator privileges required)';
+  }
+  if (msg.includes('解析客户端端口') || msg.includes('解析端口')) {
+    return 'Failed to parse League client port or auth token';
+  }
+  if (msg.includes('提取客户端凭证异常')) {
+    return 'Unexpected error reading League client credentials';
+  }
+  return msg;
+}
 
 export function translateLog(msg: string, lang: Language): string {
   if (lang === 'zh') return msg;

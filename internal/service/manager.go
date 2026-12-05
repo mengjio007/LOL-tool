@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"lol/internal/config"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
+	"lol/internal/sysmon"
 
 	"github.com/gorilla/websocket"
 )
@@ -27,10 +29,14 @@ type LogEntry struct {
 }
 
 type ServiceStatus struct {
-	Connected bool              `json:"connected"`
-	Port      int               `json:"port"`
-	Phase     string            `json:"phase"`
-	Summoner  *lcu.SummonerInfo `json:"summoner"`
+	Connected       bool              `json:"connected"`
+	Port            int               `json:"port"`
+	Phase           string            `json:"phase"`
+	Summoner        *lcu.SummonerInfo `json:"summoner"`
+	StatusMessage   string            `json:"statusMessage"`
+	LobbyMembers    int               `json:"lobbyMembers"`
+	LobbyReady      bool              `json:"lobbyReady"`
+	TargetMembers   int               `json:"targetMembers"`
 }
 
 type Manager struct {
@@ -48,6 +54,11 @@ type Manager struct {
 	isPlayAgainTriggered bool
 	queueCancel          context.CancelFunc
 	playAgainCancel      context.CancelFunc
+	benchCancel          context.CancelFunc
+	todayStats           *analysis.TodayStats
+	myChatPID            string
+	lastFriendsEmit      time.Time
+	wasInProgress        bool
 	stopChan             chan struct{}
 	liveMonitor          *livegame.LiveMonitor
 }
@@ -67,6 +78,15 @@ func NewManager(eventEmitter func(eventName string, data ...interface{})) *Manag
 
 	mgr.liveMonitor.SetCallbacks(
 		func(info livegame.DeathInfo) {
+			cfg := config.Get()
+			minSec := cfg.DeathVideo.MinRespawnSeconds
+			if minSec <= 0 {
+				minSec = 15
+			}
+			if info.RespawnTimer > 0 && info.RespawnTimer < float64(minSec) {
+				mgr.AddLog("info", "[局内感知] 玩家阵亡 (复活 %.0f秒 < 阈值 %d秒)，跳过死亡视频弹窗", info.RespawnTimer, minSec)
+				return
+			}
 			mgr.AddLog("warn", "[局内感知] 玩家阵亡！复活倒计时: %.0f秒", info.RespawnTimer)
 			if mgr.eventEmitter != nil {
 				mgr.eventEmitter("live:player_died", info)
@@ -84,6 +104,31 @@ func NewManager(eventEmitter func(eventName string, data ...interface{})) *Manag
 			}
 		},
 	)
+
+	mgr.liveMonitor.SetEventCallback(func(ev livegame.GameEvent) {
+		cfg := config.Get()
+		if !cfg.SoundPack.Enabled {
+			return
+		}
+		allow := false
+		switch ev.Type {
+		case "first_blood":
+			allow = cfg.SoundPack.FirstBlood
+		case "triple_kill", "quadra_kill", "penta_kill":
+			allow = cfg.SoundPack.MultiKill
+		case "objective_steal":
+			allow = cfg.SoundPack.ObjectiveSteal
+		case "death_streak":
+			allow = cfg.SoundPack.DeathStreak
+		}
+		if !allow {
+			return
+		}
+		mgr.AddLog("info", "[局内彩蛋] 触发事件: %s (x%d)", ev.Type, ev.Count)
+		if mgr.eventEmitter != nil {
+			mgr.eventEmitter("live:game_event", ev)
+		}
+	})
 
 	return mgr
 }
@@ -138,12 +183,52 @@ func (m *Manager) setConnected(connected bool, port int, client *lcu.Client) {
 	m.status.Port = port
 	m.client = client
 	if connected {
+		m.status.StatusMessage = ""
 		m.analyzer = analysis.NewAnalyzer(client)
 	} else {
 		m.analyzer = nil
 		m.status.Phase = "None"
 		m.status.Summoner = nil
+		m.status.LobbyMembers = 0
+		m.status.LobbyReady = false
 	}
+	currStatus := m.status
+	m.mu.Unlock()
+
+	if m.eventEmitter != nil {
+		m.eventEmitter("status:change", currStatus)
+	}
+}
+
+func (m *Manager) setDisconnectedWithMessage(msg string) {
+	m.mu.Lock()
+	changed := m.status.Connected || m.status.StatusMessage != msg
+	m.status.Connected = false
+	m.status.Port = 0
+	m.status.Phase = "None"
+	m.status.Summoner = nil
+	m.status.StatusMessage = msg
+	m.status.LobbyMembers = 0
+	m.status.LobbyReady = false
+	m.client = nil
+	m.analyzer = nil
+	currStatus := m.status
+	m.mu.Unlock()
+
+	if changed && m.eventEmitter != nil {
+		m.eventEmitter("status:change", currStatus)
+	}
+}
+
+func (m *Manager) setLobbyProgress(members int, ready bool, target int) {
+	m.mu.Lock()
+	if m.status.LobbyMembers == members && m.status.LobbyReady == ready && m.status.TargetMembers == target {
+		m.mu.Unlock()
+		return
+	}
+	m.status.LobbyMembers = members
+	m.status.LobbyReady = ready
+	m.status.TargetMembers = target
 	currStatus := m.status
 	m.mu.Unlock()
 
@@ -155,6 +240,10 @@ func (m *Manager) setConnected(connected bool, port int, client *lcu.Client) {
 func (m *Manager) setPhase(phase string) {
 	m.mu.Lock()
 	m.status.Phase = phase
+	if phase != "Lobby" {
+		m.status.LobbyMembers = 0
+		m.status.LobbyReady = false
+	}
 	currStatus := m.status
 	m.mu.Unlock()
 
@@ -194,7 +283,7 @@ func (m *Manager) Start() {
 
 			port, token, err := lcu.GetCredentials()
 			if err != nil {
-				m.setConnected(false, 0, nil)
+				m.setDisconnectedWithMessage(err.Error())
 				time.Sleep(2 * time.Second)
 				continue
 			}
@@ -316,6 +405,97 @@ func (m *Manager) listenWebSocket(port int, token string, client *lcu.Client) er
 				m.handlePhaseChange(phase, client)
 			}
 		}
+
+		// Real-time Friend Chat Message Listener (supports both /messages/{id} and conversation lastMessage updates)
+		if (evt.EventType == "Create" || evt.EventType == "Update") && strings.HasPrefix(evt.Uri, "/lol-chat/v1/conversations/") {
+			if strings.Contains(evt.Uri, "/messages") {
+				if convID, ok := lcu.ExtractConversationIDFromMessageURI(evt.Uri); ok {
+					var raw struct {
+						ID             string `json:"id"`
+						FromPID        string `json:"fromPid"`
+						FromID         string `json:"fromId"`
+						FromSummonerID int64  `json:"fromSummonerId"`
+						Body           string `json:"body"`
+						Timestamp      string `json:"timestamp"`
+						Type           string `json:"type"`
+					}
+					if json.Unmarshal(evt.Data, &raw) == nil && raw.Type != "system" && strings.TrimSpace(raw.Body) != "" {
+						from := raw.FromPID
+						if from == "" {
+							from = raw.FromID
+						}
+						myPID := m.ensureMyChatPID(client)
+						msg := lcu.ChatMessage{
+							ID:             raw.ID,
+							ConversationID: convID,
+							FromPID:        from,
+							FromSummonerID: raw.FromSummonerID,
+							Body:           raw.Body,
+							Timestamp:      raw.Timestamp,
+							Type:           "chat",
+							IsSelf:         lcu.SameChatPeer(from, myPID),
+						}
+						if m.eventEmitter != nil {
+							m.eventEmitter("chat:message", msg)
+						}
+					}
+				}
+			} else {
+				// Conversation-level update (e.g. new incoming message creates/updates conversation.lastMessage)
+				var conv struct {
+					ID          string `json:"id"`
+					PID         string `json:"pid"`
+					Type        string `json:"type"`
+					LastMessage *struct {
+						ID             string `json:"id"`
+						FromPID        string `json:"fromPid"`
+						FromID         string `json:"fromId"`
+						FromSummonerID int64  `json:"fromSummonerId"`
+						Body           string `json:"body"`
+						Timestamp      string `json:"timestamp"`
+						Type           string `json:"type"`
+					} `json:"lastMessage"`
+				}
+				if json.Unmarshal(evt.Data, &conv) == nil && conv.Type == "chat" && conv.LastMessage != nil && conv.LastMessage.Type != "system" && strings.TrimSpace(conv.LastMessage.Body) != "" {
+					lm := conv.LastMessage
+					from := lm.FromPID
+					if from == "" {
+						from = lm.FromID
+					}
+					convID := conv.ID
+					if convID == "" {
+						convID = conv.PID
+					}
+					myPID := m.ensureMyChatPID(client)
+					msg := lcu.ChatMessage{
+						ID:             lm.ID,
+						ConversationID: convID,
+						FromPID:        from,
+						FromSummonerID: lm.FromSummonerID,
+						Body:           lm.Body,
+						Timestamp:      lm.Timestamp,
+						Type:           "chat",
+						IsSelf:         lcu.SameChatPeer(from, myPID),
+					}
+					if m.eventEmitter != nil {
+						m.eventEmitter("chat:message", msg)
+					}
+				}
+			}
+		}
+
+		// Friend Online Status Listener (throttled)
+		if strings.HasPrefix(evt.Uri, "/lol-chat/v1/friends") {
+			m.mu.Lock()
+			shouldEmit := time.Since(m.lastFriendsEmit) >= 2*time.Second
+			if shouldEmit {
+				m.lastFriendsEmit = time.Now()
+			}
+			m.mu.Unlock()
+			if shouldEmit && m.eventEmitter != nil {
+				m.eventEmitter("chat:friends_changed", true)
+			}
+		}
 	}
 }
 
@@ -334,10 +514,10 @@ func (m *Manager) handlePhaseChange(phase string, client *lcu.Client) {
 	m.setPhase(phase)
 	m.AddLog("info", "游戏阶段状态转换 ➔ %s", phase)
 
-	// 2.0 局内对局感知生命周期控制 (2999 端口)
+	// 2.0 局内对局感知生命周期控制 (2999 端口: 死亡视频 + 局内音效彩蛋)
 	if phase == "InProgress" {
-		if cfg.DeathVideo.Enabled && m.liveMonitor != nil {
-			m.AddLog("info", "[局内感知] 对局已进入战场，激活死亡/复活状态监控 (2999端口)")
+		if (cfg.DeathVideo.Enabled || cfg.SoundPack.Enabled) && m.liveMonitor != nil {
+			m.AddLog("info", "[局内感知] 对局已进入战场，激活实时事件与死亡监控 (2999端口)")
 			m.liveMonitor.Start()
 		}
 	} else {
@@ -346,12 +526,16 @@ func (m *Manager) handlePhaseChange(phase string, client *lcu.Client) {
 		}
 	}
 
-	// Whenever leaving Lobby, cancel active auto-queue immediately
+	// Whenever leaving Lobby/ChampSelect, cancel active watchers immediately
 	m.mu.Lock()
 	if phase != "Lobby" && m.queueCancel != nil {
 		m.queueCancel()
 		m.queueCancel = nil
 		m.isSearching = false
+	}
+	if phase != "ChampSelect" && m.benchCancel != nil {
+		m.benchCancel()
+		m.benchCancel = nil
 	}
 	if phase == "Lobby" && m.playAgainCancel != nil {
 		m.playAgainCancel()
@@ -438,6 +622,17 @@ func (m *Manager) handlePhaseChange(phase string, client *lcu.Client) {
 		m.mu.Lock()
 		m.isSearching = false
 		m.isPlayAgainTriggered = false
+		if phase == "InProgress" {
+			m.wasInProgress = true
+		}
+		if phase == "ChampSelect" {
+			if m.benchCancel != nil {
+				m.benchCancel()
+			}
+			bCtx, bCancel := context.WithCancel(context.Background())
+			m.benchCancel = bCancel
+			go m.watchAramBench(bCtx, client)
+		}
 		m.mu.Unlock()
 		go func() {
 			defer func() {
@@ -455,8 +650,13 @@ func (m *Manager) handlePhaseChange(phase string, client *lcu.Client) {
 	case "WaitingForStats":
 		m.mu.Lock()
 		m.isSearching = false
+		endedMatch := m.wasInProgress
+		m.wasInProgress = false
 		m.mu.Unlock()
 		m.AddLog("info", "[对局结算] 游戏已结束，正在等待客户端加载战绩数据...")
+		if endedMatch {
+			m.handlePostMatchWellness()
+		}
 
 	case "PreEndOfGame":
 		m.mu.Lock()
@@ -537,6 +737,30 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 	}
 
 	cfg := config.Get()
+	if cfg.TiltGuard.PauseAutoQueueOnTilt {
+		if ts, err := m.GetTodayStats(); err == nil && ts != nil && ts.TiltWarning {
+			m.AddLog("warn", "[防红温冷静锁] 今日已连败 %d 场（阈值 %d 场），已自动暂停智能排队，建议休息几分钟！", -ts.CurrentStreak, cfg.TiltGuard.LossStreakLimit)
+			return
+		}
+	}
+	if cfg.Wellness.BedtimeEnabled {
+		if IsPastBedtime(time.Now(), cfg.Wellness.BedtimeHour, cfg.Wellness.BedtimeMinute) {
+			m.AddLog("warn", "[防熬夜守护] 已到设定休息时间 (%02d:%02d)，已自动暂停智能排队，早点休息！", cfg.Wellness.BedtimeHour, cfg.Wellness.BedtimeMinute)
+			if m.eventEmitter != nil {
+				m.eventEmitter("wellness:bedtime_reached", map[string]interface{}{"reason": "time"})
+			}
+			return
+		}
+		if cfg.Wellness.MaxGamesTonight > 0 {
+			if ts, err := m.GetTodayStats(); err == nil && ts != nil && ts.Games >= cfg.Wellness.MaxGamesTonight {
+				m.AddLog("warn", "[防熬夜守护] 今日已完成 %d/%d 局目标，已自动暂停智能排队，早点休息！", ts.Games, cfg.Wellness.MaxGamesTonight)
+				if m.eventEmitter != nil {
+					m.eventEmitter("wellness:bedtime_reached", map[string]interface{}{"reason": "games", "games": ts.Games})
+				}
+				return
+			}
+		}
+	}
 	targetMembers := cfg.TargetMembers
 	lastLoggedMembers := -1
 	lastStatusTime := time.Time{}
@@ -550,9 +774,11 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 
 		st, err := client.GetLobbyStatus()
 		if err != nil || st == nil {
+			m.setLobbyProgress(0, false, targetMembers)
 			m.AddLog("info", "[智能排队] 已退出组队房间，已停止自动排队。")
 			return
 		}
+		m.setLobbyProgress(st.MemberCount, st.CanStartActivity, targetMembers)
 
 		// 人数要求判定：若 targetMembers > 0，必须达到目标人数才开；0为不限人数
 		countSatisfied := (targetMembers <= 0) || (st.MemberCount >= targetMembers)
@@ -664,6 +890,10 @@ func (m *Manager) SendChatMessage(msg string) error {
 }
 
 func (m *Manager) GenerateHorseReport() string {
+	return m.GenerateHorseReportWithMode("teammates")
+}
+
+func (m *Manager) GenerateHorseReportWithMode(mode string) string {
 	m.mu.RLock()
 	analyzer := m.analyzer
 	last := m.lastAnalysis
@@ -671,7 +901,7 @@ func (m *Manager) GenerateHorseReport() string {
 	if analyzer == nil || last == nil {
 		return ""
 	}
-	return analyzer.GenerateHorseReport(last)
+	return analyzer.GenerateHorseReportWithMode(last, mode)
 }
 
 func (m *Manager) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, error) {
@@ -684,4 +914,203 @@ func (m *Manager) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, 
 	}
 
 	return analyzer.SearchAndAnalyzePlayer(query)
+}
+
+func (m *Manager) GetTodayStats() (*analysis.TodayStats, error) {
+	m.mu.RLock()
+	analyzer := m.analyzer
+	cached := m.todayStats
+	m.mu.RUnlock()
+	if analyzer == nil {
+		if cached != nil {
+			return cached, nil
+		}
+		return &analysis.TodayStats{Date: time.Now().Format("2006-01-02")}, nil
+	}
+	stats, err := analyzer.GetTodayStats()
+	if err == nil && stats != nil {
+		m.mu.Lock()
+		m.todayStats = stats
+		m.mu.Unlock()
+		return stats, nil
+	}
+	if cached != nil {
+		return cached, nil
+	}
+	return stats, err
+}
+
+func (m *Manager) GetChampionOptions() []analysis.ChampionOption {
+	m.mu.RLock()
+	analyzer := m.analyzer
+	m.mu.RUnlock()
+	if analyzer == nil {
+		return analysis.DefaultAramChampions
+	}
+	return analyzer.GetChampionOptions()
+}
+
+func (m *Manager) ensureMyChatPID(client *lcu.Client) string {
+	m.mu.RLock()
+	pid := m.myChatPID
+	m.mu.RUnlock()
+	if pid != "" || client == nil {
+		return pid
+	}
+	if fetched, err := client.GetMyChatPID(); err == nil && fetched != "" {
+		m.mu.Lock()
+		m.myChatPID = fetched
+		m.mu.Unlock()
+		return fetched
+	}
+	return ""
+}
+
+func (m *Manager) GetFriends() ([]lcu.FriendInfo, error) {
+	m.mu.RLock()
+	client := m.client
+	m.mu.RUnlock()
+	if client == nil {
+		return []lcu.FriendInfo{}, nil
+	}
+	return client.GetFriends()
+}
+
+func (m *Manager) GetFriendMessages(friendPID string) ([]lcu.ChatMessage, error) {
+	m.mu.RLock()
+	client := m.client
+	m.mu.RUnlock()
+	if client == nil {
+		return []lcu.ChatMessage{}, nil
+	}
+	myPID := m.ensureMyChatPID(client)
+	return client.GetFriendMessages(friendPID, myPID)
+}
+
+func (m *Manager) SendFriendMessage(friendPID, body string) (*lcu.ChatMessage, error) {
+	m.mu.RLock()
+	client := m.client
+	m.mu.RUnlock()
+	if client == nil {
+		return nil, fmt.Errorf("客户端未连接")
+	}
+	myPID := m.ensureMyChatPID(client)
+	return client.SendFriendMessage(friendPID, body, myPID)
+}
+
+func (m *Manager) InviteFriendToLobby(summonerID int64) error {
+	m.mu.RLock()
+	client := m.client
+	m.mu.RUnlock()
+	if client == nil {
+		return fmt.Errorf("客户端未连接")
+	}
+	return client.InviteFriendToLobby(summonerID)
+}
+
+// IsPastBedtime checks whether local time `now` has reached or passed the configured bedtime
+func IsPastBedtime(now time.Time, hour, minute int) bool {
+	h, m := now.Hour(), now.Minute()
+	curMins := h*60 + m
+	targetMins := hour*60 + minute
+	if hour < 6 {
+		// Late-night bedtime (e.g. 00:30, 01:00): only active between 00:00 and 05:59
+		return h < 6 && curMins >= targetMins
+	}
+	// Evening bedtime (e.g. 22:30, 23:30): active from target until 04:59 next morning
+	return curMins >= targetMins || h < 5
+}
+
+func (m *Manager) handlePostMatchWellness() {
+	cfg := config.Get()
+	if cfg.Wellness.AutoShutdownAfterMatch {
+		if err := sysmon.ScheduleShutdown(60); err != nil {
+			m.AddLog("error", "[赛后自动关机] 触发定时关机失败: %v", err)
+		} else {
+			m.AddLog("warn", "[赛后自动关机] 本局已结束！系统将在 60 秒后关机，可在桌面伴侣页一键取消。")
+			cfg.Wellness.AutoShutdownAfterMatch = false
+			config.SetInMemory(cfg)
+			if m.eventEmitter != nil {
+				m.eventEmitter("wellness:shutdown_scheduled", map[string]interface{}{"seconds": 60})
+			}
+		}
+	}
+	if cfg.Wellness.BedtimeEnabled && IsPastBedtime(time.Now(), cfg.Wellness.BedtimeHour, cfg.Wellness.BedtimeMinute) {
+		if m.eventEmitter != nil {
+			m.eventEmitter("wellness:bedtime_reached", map[string]interface{}{"reason": "time"})
+		}
+	}
+}
+
+// pickBenchSwapTarget returns the highest-priority favorite champion on the bench if better than currentChampID
+func pickBenchSwapTarget(favorites []int, benchIDs []int, currentChampID int) int {
+	if len(favorites) == 0 || len(benchIDs) == 0 {
+		return 0
+	}
+	onBench := make(map[int]bool, len(benchIDs))
+	for _, id := range benchIDs {
+		onBench[id] = true
+	}
+	currentRank := len(favorites) + 1
+	for idx, fav := range favorites {
+		if fav == currentChampID {
+			currentRank = idx
+			break
+		}
+	}
+	for idx, fav := range favorites {
+		if idx >= currentRank {
+			break
+		}
+		if onBench[fav] {
+			return fav
+		}
+	}
+	return 0
+}
+
+func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.AddLog("error", "大乱斗备选池监控异常: %v", r)
+		}
+	}()
+	if client == nil {
+		return
+	}
+	ticker := time.NewTicker(550 * time.Millisecond)
+	defer ticker.Stop()
+
+	lastAlerted := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cfg := config.Get()
+			if !cfg.AramBench.Enabled || len(cfg.AramBench.FavoriteChampions) == 0 {
+				continue
+			}
+			session, err := client.GetChampSelectBenchSession()
+			if err != nil || session == nil || !session.BenchEnabled {
+				continue
+			}
+			targetID := pickBenchSwapTarget(cfg.AramBench.FavoriteChampions, session.BenchChampionIDs, session.LocalChampionID)
+			if targetID == 0 || targetID == lastAlerted {
+				continue
+			}
+			if cfg.AramBench.AutoSwap {
+				if err := client.BenchSwap(targetID); err == nil {
+					lastAlerted = targetID
+					m.AddLog("success", "[大乱斗秒抢] >>> 已自动从备选池抢到本命英雄 (ID: %d)！<<<", targetID)
+					if m.eventEmitter != nil {
+						m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": targetID})
+					}
+				}
+			} else {
+				lastAlerted = targetID
+				m.AddLog("warn", "[大乱斗提醒] 备选池出现你的本命英雄 (ID: %d)，快手速换取！", targetID)
+			}
+		}
+	}
 }

@@ -28,6 +28,44 @@ type DeathVideoConfig struct {
 	Volume             int    `json:"volume"`             // 默认音量 (0-100, 默认 40)
 	AutoCloseOnRespawn bool   `json:"autoCloseOnRespawn"` // 复活自动关闭 (默认 true)
 	ShowCountdown      bool   `json:"showCountdown"`      // 显示复活倒计时条 (默认 true)
+	MinRespawnSeconds  int    `json:"minRespawnSeconds"`  // 最低触发复活时长(秒)，低于该值不弹窗打扰 (默认 15)
+}
+
+type AramBenchConfig struct {
+	Enabled           bool  `json:"enabled"`           // 是否开启大乱斗本命英雄监控 (默认 false)
+	AutoSwap          bool  `json:"autoSwap"`          // 备选池出现本命英雄时自动秒换 (默认 true)
+	FavoriteChampions []int `json:"favoriteChampions"` // 本命英雄 ID 列表 (按优先级排序)
+}
+
+type TiltGuardConfig struct {
+	Enabled              bool `json:"enabled"`              // 是否开启防红温守护提示 (默认 true)
+	PauseAutoQueueOnTilt bool `json:"pauseAutoQueueOnTilt"` // 连败达到阈值时自动暂停智能排队 (默认 false)
+	LossStreakLimit      int  `json:"lossStreakLimit"`      // 触发冷静提醒的连败场次阈值 (默认 3)
+}
+
+type SoundPackConfig struct {
+	Enabled        bool `json:"enabled"`        // 是否开启局内高光/搞怪音效彩蛋 (默认 false)
+	Volume         int  `json:"volume"`         // 音量 0-100 (默认 70)
+	FirstBlood     bool `json:"firstBlood"`     // 一血提示音
+	MultiKill      bool `json:"multiKill"`      // 三杀/四杀/五杀燃爆音效
+	ObjectiveSteal bool `json:"objectiveSteal"` // 抢龙音效
+	DeathStreak    bool `json:"deathStreak"`    // 连死3次搞怪提醒
+}
+
+type WellnessConfig struct {
+	BreakReminderEnabled   bool `json:"breakReminderEnabled"`   // 对局感知护眼/喝水提醒 (默认 false)
+	BreakIntervalMinutes   int  `json:"breakIntervalMinutes"`   // 提醒间隔分钟数 (默认 60)
+	BedtimeEnabled         bool `json:"bedtimeEnabled"`         // 防熬夜守护 (默认 false)
+	BedtimeHour            int  `json:"bedtimeHour"`            // 最晚小时 0-23 (默认 0 = 00:30)
+	BedtimeMinute          int  `json:"bedtimeMinute"`          // 最晚分钟 0-59 (默认 30)
+	MaxGamesTonight        int  `json:"maxGamesTonight"`        // 今晚最多对局数 (0 = 不限)
+	AutoShutdownAfterMatch bool `json:"autoShutdownAfterMatch"` // 打完当前局 60 秒倒计时关机 (默认 false，单次触发后自动复位)
+}
+
+type FriendChatConfig struct {
+	Enabled      bool `json:"enabled"`      // 是否开启应用内好友聊天 (开启后才在此处收发聊天与统计未读)
+	SoundEnabled bool `json:"soundEnabled"` // 收到新消息时是否播放提示音
+	Volume       int  `json:"volume"`       // 提示音音量 10-100 (默认 75)
 }
 
 type Config struct {
@@ -44,6 +82,11 @@ type Config struct {
 	FontScale      string           `json:"fontScale"` // "auto", "compact", "standard", "large", "extra-large"
 	Algorithm      AlgorithmConfig  `json:"algorithm"`
 	DeathVideo     DeathVideoConfig `json:"deathVideo"`
+	AramBench      AramBenchConfig  `json:"aramBench"`
+	TiltGuard      TiltGuardConfig  `json:"tiltGuard"`
+	SoundPack      SoundPackConfig  `json:"soundPack"`
+	Wellness       WellnessConfig   `json:"wellness"`
+	FriendChat     FriendChatConfig `json:"friendChat"`
 }
 
 var (
@@ -62,12 +105,50 @@ var (
 	}
 
 	DefaultDeathVideo = DeathVideoConfig{
-		Enabled:            true,
+		Enabled:            false,
 		Source:             "local",
 		LocalFolder:        "",
 		Volume:             40,
 		AutoCloseOnRespawn: true,
 		ShowCountdown:      true,
+		MinRespawnSeconds:  15,
+	}
+
+	DefaultAramBench = AramBenchConfig{
+		Enabled:           false,
+		AutoSwap:          true,
+		FavoriteChampions: []int{},
+	}
+
+	DefaultTiltGuard = TiltGuardConfig{
+		Enabled:              true,
+		PauseAutoQueueOnTilt: false,
+		LossStreakLimit:      3,
+	}
+
+	DefaultSoundPack = SoundPackConfig{
+		Enabled:        false,
+		Volume:         70,
+		FirstBlood:     true,
+		MultiKill:      true,
+		ObjectiveSteal: true,
+		DeathStreak:    true,
+	}
+
+	DefaultWellness = WellnessConfig{
+		BreakReminderEnabled:   false,
+		BreakIntervalMinutes:   60,
+		BedtimeEnabled:         false,
+		BedtimeHour:            0,
+		BedtimeMinute:          30,
+		MaxGamesTonight:        0,
+		AutoShutdownAfterMatch: false,
+	}
+
+	DefaultFriendChat = FriendChatConfig{
+		Enabled:      false,
+		SoundEnabled: true,
+		Volume:       75,
 	}
 
 	defaultConfig = Config{
@@ -80,10 +161,15 @@ var (
 		StartWithOS:    false,
 		MinimizeToTray: true,
 		AlwaysOnTop:    false,
-		Theme:          "azure",
+		Theme:          "titanium",
 		FontScale:      "auto",
 		Algorithm:      DefaultAlgorithm,
 		DeathVideo:     DefaultDeathVideo,
+		AramBench:      DefaultAramBench,
+		TiltGuard:      DefaultTiltGuard,
+		SoundPack:      DefaultSoundPack,
+		Wellness:       DefaultWellness,
+		FriendChat:     DefaultFriendChat,
 	}
 	cfgMu      sync.RWMutex
 	saveMu     sync.Mutex
@@ -108,7 +194,61 @@ func Get() Config {
 	return currentCfg
 }
 
+func Normalize(cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	if cfg.Algorithm.DamageWeight == 0 && cfg.Algorithm.WinRateWeight == 0 && cfg.Algorithm.TankWeight == 0 && cfg.Algorithm.KdaWeight == 0 {
+		cfg.Algorithm = DefaultAlgorithm
+	}
+	if cfg.DeathVideo.Source == "" {
+		cfg.DeathVideo = DefaultDeathVideo
+	}
+	if cfg.DeathVideo.MinRespawnSeconds <= 0 {
+		cfg.DeathVideo.MinRespawnSeconds = DefaultDeathVideo.MinRespawnSeconds
+	}
+	if cfg.Theme == "" {
+		cfg.Theme = "titanium"
+	}
+	if cfg.FontScale == "" {
+		cfg.FontScale = "auto"
+	}
+	if cfg.AramBench.FavoriteChampions == nil {
+		cfg.AramBench.FavoriteChampions = []int{}
+	}
+	if cfg.TiltGuard.LossStreakLimit <= 0 {
+		cfg.TiltGuard = DefaultTiltGuard
+	}
+	if cfg.SoundPack.Volume <= 0 && !cfg.SoundPack.Enabled && !cfg.SoundPack.FirstBlood && !cfg.SoundPack.MultiKill {
+		cfg.SoundPack = DefaultSoundPack
+	} else if cfg.SoundPack.Volume <= 0 {
+		cfg.SoundPack.Volume = 70
+	}
+	if cfg.Wellness.BreakIntervalMinutes <= 0 {
+		cfg.Wellness.BreakIntervalMinutes = DefaultWellness.BreakIntervalMinutes
+	}
+	if cfg.Wellness.BedtimeHour < 0 || cfg.Wellness.BedtimeHour > 23 {
+		cfg.Wellness.BedtimeHour = 0
+	}
+	if cfg.Wellness.BedtimeMinute < 0 || cfg.Wellness.BedtimeMinute > 59 {
+		cfg.Wellness.BedtimeMinute = 30
+	}
+	if cfg.FriendChat.Volume <= 0 {
+		cfg.FriendChat = DefaultFriendChat
+	} else if cfg.FriendChat.Volume > 100 {
+		cfg.FriendChat.Volume = 100
+	}
+}
+
+func SetInMemory(newCfg Config) {
+	Normalize(&newCfg)
+	cfgMu.Lock()
+	currentCfg = newCfg
+	cfgMu.Unlock()
+}
+
 func Update(newCfg Config) error {
+	Normalize(&newCfg)
 	saveMu.Lock()
 	defer saveMu.Unlock()
 
@@ -134,16 +274,7 @@ func Load() error {
 		return err
 	}
 
-	// 补全缺失的 2.0 模块默认值 (仅当全部为0的未初始化状态)
-	if loaded.Algorithm.DamageWeight == 0 && loaded.Algorithm.WinRateWeight == 0 && loaded.Algorithm.TankWeight == 0 && loaded.Algorithm.KdaWeight == 0 {
-		loaded.Algorithm = DefaultAlgorithm
-	}
-	if loaded.DeathVideo.Source == "" {
-		loaded.DeathVideo = DefaultDeathVideo
-	}
-	if loaded.Theme == "" {
-		loaded.Theme = "hextech"
-	}
+	Normalize(&loaded)
 
 	currentCfg = loaded
 	return nil

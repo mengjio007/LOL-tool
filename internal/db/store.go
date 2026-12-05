@@ -34,6 +34,15 @@ type VideoHistory struct {
 	CreatedAt    time.Time `json:"createdAt"`
 }
 
+// PlayerNote 玩家避坑/大腿备注记录，按 puuid 持久化存储在 SQLite
+type PlayerNote struct {
+	Puuid        string    `json:"puuid"`
+	SummonerName string    `json:"summonerName"`
+	Tag          string    `json:"tag"` // "carry", "troll", "toxic", "afk", "note"
+	Note         string    `json:"note"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
 type Store struct {
 	db *sql.DB
 }
@@ -51,7 +60,16 @@ func InitDB() (*Store, error) {
 		return nil, err
 	}
 
-	dbPath := filepath.Join(dbDir, "app_data.db")
+	s, err := InitDBAt(filepath.Join(dbDir, "app_data.db"))
+	if err != nil {
+		return nil, err
+	}
+	globalStore = s
+	return s, nil
+}
+
+// InitDBAt 在指定路径初始化 SQLite 数据库（便于测试与自定义路径）
+func InitDBAt(dbPath string) (*Store, error) {
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database: %w", err)
@@ -66,7 +84,6 @@ func InitDB() (*Store, error) {
 		return nil, fmt.Errorf("failed to migrate tables: %w", err)
 	}
 
-	globalStore = s
 	return s, nil
 }
 
@@ -108,6 +125,14 @@ func (s *Store) migrate() error {
 	CREATE TABLE IF NOT EXISTS app_settings (
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS player_notes (
+		puuid TEXT PRIMARY KEY,
+		summoner_name TEXT NOT NULL,
+		tag TEXT NOT NULL DEFAULT 'note',
+		note TEXT NOT NULL DEFAULT '',
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 	`
@@ -294,6 +319,63 @@ func (s *Store) GetSetting(key string) (string, error) {
 		return "", err
 	}
 	return val, nil
+}
+
+func (s *Store) UpsertPlayerNote(puuid, summonerName, tag, note string) error {
+	if puuid == "" {
+		return fmt.Errorf("puuid cannot be empty")
+	}
+	if tag == "" {
+		tag = "note"
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO player_notes (puuid, summoner_name, tag, note, updated_at)
+		VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(puuid) DO UPDATE SET
+			summoner_name = excluded.summoner_name,
+			tag = excluded.tag,
+			note = excluded.note,
+			updated_at = CURRENT_TIMESTAMP
+	`, puuid, summonerName, tag, note)
+	return err
+}
+
+func (s *Store) DeletePlayerNote(puuid string) error {
+	_, err := s.db.Exec(`DELETE FROM player_notes WHERE puuid = ?`, puuid)
+	return err
+}
+
+func (s *Store) GetPlayerNotes() ([]PlayerNote, error) {
+	rows, err := s.db.Query(`
+		SELECT puuid, summoner_name, tag, note, updated_at
+		FROM player_notes ORDER BY updated_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := make([]PlayerNote, 0)
+	for rows.Next() {
+		var n PlayerNote
+		if err := rows.Scan(&n.Puuid, &n.SummonerName, &n.Tag, &n.Note, &n.UpdatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, n)
+	}
+	return list, nil
+}
+
+func (s *Store) GetPlayerNotesMap() (map[string]PlayerNote, error) {
+	list, err := s.GetPlayerNotes()
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]PlayerNote, len(list))
+	for _, n := range list {
+		m[n.Puuid] = n
+	}
+	return m, nil
 }
 
 func boolToInt(b bool) int {

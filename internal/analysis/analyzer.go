@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"lol/internal/config"
+	"lol/internal/db"
 	"lol/internal/lcu"
 )
 
@@ -65,6 +66,11 @@ type PlayerAnalysis struct {
 
 	Tags             []string       `json:"tags"`
 	TopChampions     []ChampionStat `json:"topChampions"`
+	PremadeGroup     string         `json:"premadeGroup"` // "A", "B", ... when premade squad detected
+	PremadeSize      int            `json:"premadeSize"`  // 2, 3, 4, 5
+	UserTag          string         `json:"userTag"`      // "carry", "troll", "toxic", "afk", "note"
+	UserNote         string         `json:"userNote"`
+	recentGameIDs    []int64
 }
 
 type MatchAnalysisResult struct {
@@ -73,6 +79,22 @@ type MatchAnalysisResult struct {
 	BlueTeam    []PlayerAnalysis `json:"blueTeam"`
 	RedTeam     []PlayerAnalysis `json:"redTeam"`
 	LastUpdated string           `json:"lastUpdated"`
+}
+
+type TodayStats struct {
+	Date          string  `json:"date"`
+	Games         int     `json:"games"`
+	Wins          int     `json:"wins"`
+	Losses        int     `json:"losses"`
+	WinRate       float64 `json:"winRate"`
+	CurrentStreak int     `json:"currentStreak"` // >0 win streak, <0 loss streak
+	AvgKDA        float64 `json:"avgKda"`
+	TiltWarning   bool    `json:"tiltWarning"`
+}
+
+type ChampionOption struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 type GameTeamTotals struct {
@@ -452,6 +474,12 @@ func (a *Analyzer) AnalyzePlayer(summonerID int64, puuid, name, team, role strin
 	}
 
 	games := matchData.Games.Games
+
+	for _, g := range games {
+		if g.GameID > 0 {
+			res.recentGameIDs = append(res.recentGameIDs, g.GameID)
+		}
+	}
 
 	// Concurrently prefetch full game stats for uncached matches
 	var uncachedIDs []int64
@@ -893,6 +921,9 @@ func (a *Analyzer) AnalyzeCurrentMatch() (*MatchAnalysisResult, error) {
 			}
 
 			wg.Wait()
+			detectPremadeSquads(result.BlueTeam)
+			detectPremadeSquads(result.RedTeam)
+			attachPlayerNotes(result)
 			return result, nil
 		}
 	}
@@ -993,6 +1024,9 @@ func (a *Analyzer) AnalyzeCurrentMatch() (*MatchAnalysisResult, error) {
 			}
 
 			wg.Wait()
+			detectPremadeSquads(result.BlueTeam)
+			detectPremadeSquads(result.RedTeam)
+			attachPlayerNotes(result)
 			return result, nil
 		}
 	}
@@ -1000,8 +1034,164 @@ func (a *Analyzer) AnalyzeCurrentMatch() (*MatchAnalysisResult, error) {
 	return result, nil
 }
 
-// GenerateHorseReport generates a clean, concise team horse analysis summary string
-func (a *Analyzer) GenerateHorseReport(res *MatchAnalysisResult) (report string) {
+// detectPremadeSquads groups players within the same team who share >= 2 recent match IDs
+func detectPremadeSquads(players []PlayerAnalysis) {
+	n := len(players)
+	if n < 2 {
+		return
+	}
+	parent := make([]int, n)
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(x int) int {
+		if parent[x] != x {
+			parent[x] = find(parent[x])
+		}
+		return parent[x]
+	}
+	union := func(a, b int) {
+		ra, rb := find(a), find(b)
+		if ra != rb {
+			if ra < rb {
+				parent[rb] = ra
+			} else {
+				parent[ra] = rb
+			}
+		}
+	}
+
+	gameSets := make([]map[int64]struct{}, n)
+	for i, p := range players {
+		if len(p.recentGameIDs) == 0 {
+			continue
+		}
+		s := make(map[int64]struct{}, len(p.recentGameIDs))
+		for _, gid := range p.recentGameIDs {
+			s[gid] = struct{}{}
+		}
+		gameSets[i] = s
+	}
+
+	for i := 0; i < n; i++ {
+		if len(gameSets[i]) == 0 {
+			continue
+		}
+		for j := i + 1; j < n; j++ {
+			if len(gameSets[j]) == 0 {
+				continue
+			}
+			shared := 0
+			for gid := range gameSets[i] {
+				if _, ok := gameSets[j][gid]; ok {
+					shared++
+					if shared >= 2 {
+						union(i, j)
+						break
+					}
+				}
+			}
+		}
+	}
+
+	groups := make(map[int][]int)
+	for i := 0; i < n; i++ {
+		r := find(i)
+		groups[r] = append(groups[r], i)
+	}
+
+	var roots []int
+	for r, members := range groups {
+		if len(members) >= 2 {
+			roots = append(roots, r)
+		}
+	}
+	sort.Ints(roots)
+
+	labels := []string{"A", "B", "C", "D"}
+	for idx, r := range roots {
+		label := fmt.Sprintf("%d", idx+1)
+		if idx < len(labels) {
+			label = labels[idx]
+		}
+		members := groups[r]
+		for _, mIdx := range members {
+			players[mIdx].PremadeGroup = label
+			players[mIdx].PremadeSize = len(members)
+		}
+	}
+}
+
+func attachPlayerNotes(res *MatchAnalysisResult) {
+	if res == nil {
+		return
+	}
+	store := db.GetStore()
+	if store == nil {
+		return
+	}
+	notes, err := store.GetPlayerNotesMap()
+	if err != nil || len(notes) == 0 {
+		return
+	}
+	for i := range res.BlueTeam {
+		if n, ok := notes[res.BlueTeam[i].Puuid]; ok {
+			res.BlueTeam[i].UserTag = n.Tag
+			res.BlueTeam[i].UserNote = n.Note
+		}
+	}
+	for i := range res.RedTeam {
+		if n, ok := notes[res.RedTeam[i].Puuid]; ok {
+			res.RedTeam[i].UserTag = n.Tag
+			res.RedTeam[i].UserNote = n.Note
+		}
+	}
+}
+
+func formatTeammateHorse(p PlayerAnalysis) string {
+	name := p.SummonerName
+	if idx := strings.Index(name, "#"); idx != -1 {
+		name = name[:idx]
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "未知玩家"
+	}
+
+	rank := strings.ReplaceAll(strings.TrimSpace(p.HorseRank), " ", "")
+	horseName := strings.TrimSpace(p.HorseName)
+	var tierDesc string
+	switch {
+	case rank != "" && horseName != "":
+		tierDesc = rank + "·" + horseName
+	case horseName != "":
+		tierDesc = horseName
+	case rank != "":
+		tierDesc = rank
+	default:
+		tierDesc = "战力待定"
+	}
+
+	if p.TotalGames > 0 {
+		return fmt.Sprintf("%s(%s %.0f%%胜 %.1fKDA)", name, tierDesc, p.WinRate, p.KDA)
+	}
+	if p.HorseTag != "" {
+		return fmt.Sprintf("%s(%s·%s)", name, tierDesc, p.HorseTag)
+	}
+	return fmt.Sprintf("%s(%s)", name, tierDesc)
+}
+
+// GenerateHorseReport generates the default per-teammate horse report
+func (a *Analyzer) GenerateHorseReport(res *MatchAnalysisResult) string {
+	return a.GenerateHorseReportWithMode(res, "teammates")
+}
+
+// GenerateHorseReportWithMode generates a report by template mode:
+// "teammates" (default): per-teammate horse info (+ enemy highlights when available)
+// "summary": concise ally/enemy carry & weak-link summary
+// "streaks": hot streak / tilt alerts + premade squad info
+func (a *Analyzer) GenerateHorseReportWithMode(res *MatchAnalysisResult, mode string) (report string) {
 	defer func() {
 		if r := recover(); r != nil {
 			report = "【对局战报】解析异常"
@@ -1011,28 +1201,111 @@ func (a *Analyzer) GenerateHorseReport(res *MatchAnalysisResult) (report string)
 		return "【对局战报】暂无对局数据"
 	}
 
-	var allyBottom []string
-	var allyTop []string
-	var enemyTop []string
-	var enemyBottom []string
-
-	for _, p := range res.BlueTeam {
-		name := p.SummonerName
-		if idx := strings.Index(name, "#"); idx != -1 {
-			name = name[:idx]
+	cleanName := func(raw string) string {
+		if idx := strings.Index(raw, "#"); idx != -1 {
+			raw = raw[:idx]
 		}
-		if (p.HorseTier == "d" || p.HorseTier == "c") && !p.IsSelf {
-			allyBottom = append(allyBottom, fmt.Sprintf("%s(%s,%s)", name, p.HorseRank, p.HorseTag))
-		} else if (p.HorseTier == "s_plus" || p.HorseTier == "s") && !p.IsSelf {
-			allyTop = append(allyTop, fmt.Sprintf("%s(%s,%s)", name, p.HorseRank, p.HorseTag))
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return "未知玩家"
 		}
+		return raw
 	}
 
-	for _, p := range res.RedTeam {
-		name := p.SummonerName
-		if idx := strings.Index(name, "#"); idx != -1 {
-			name = name[:idx]
+	switch mode {
+	case "summary":
+		var allyTop, allyBottom, enemyTop, enemyBottom []string
+		for _, p := range res.BlueTeam {
+			name := cleanName(p.SummonerName)
+			if (p.HorseTier == "s_plus" || p.HorseTier == "s") && !p.IsSelf {
+				allyTop = append(allyTop, fmt.Sprintf("%s(%s)", name, p.HorseRank))
+			} else if (p.HorseTier == "d" || p.HorseTier == "c") && !p.IsSelf {
+				allyBottom = append(allyBottom, fmt.Sprintf("%s(%s)", name, p.HorseRank))
+			}
 		}
+		for _, p := range res.RedTeam {
+			name := cleanName(p.SummonerName)
+			if p.HorseTier == "s_plus" || p.HorseTier == "s" {
+				enemyTop = append(enemyTop, fmt.Sprintf("%s(%s)", name, p.HorseRank))
+			} else if p.HorseTier == "d" || p.HorseTier == "c" {
+				enemyBottom = append(enemyBottom, fmt.Sprintf("%s(%s)", name, p.HorseRank))
+			}
+		}
+		var parts []string
+		if len(allyTop) > 0 {
+			parts = append(parts, "💪我方大核: "+strings.Join(allyTop, ", "))
+		}
+		if len(allyBottom) > 0 {
+			parts = append(parts, "⚠️我方防崩: "+strings.Join(allyBottom, ", "))
+		}
+		if len(enemyTop) > 0 {
+			parts = append(parts, "🚨敌方大爹: "+strings.Join(enemyTop, ", "))
+		}
+		if len(enemyBottom) > 0 {
+			parts = append(parts, "🎯敌方突破口: "+strings.Join(enemyBottom, ", "))
+		}
+		if len(parts) == 0 {
+			return "【对局简报】双方战力均衡，稳扎稳打即可！"
+		}
+		return "【对局简报】" + strings.Join(parts, " | ")
+
+	case "streaks":
+		var hot, tilted, squads []string
+		collectTeam := func(prefix string, team []PlayerAnalysis) {
+			seenSquad := make(map[string][]string)
+			for _, p := range team {
+				name := cleanName(p.SummonerName)
+				if p.Streak >= 3 {
+					hot = append(hot, fmt.Sprintf("%s%s(🔥%d连胜)", prefix, name, p.Streak))
+				} else if p.IsTilted || p.Streak <= -3 {
+					cnt := -p.Streak
+					if cnt < 3 {
+						cnt = 3
+					}
+					tilted = append(tilted, fmt.Sprintf("%s%s(🚨%d连败)", prefix, name, cnt))
+				}
+				if p.PremadeGroup != "" && p.PremadeSize >= 2 {
+					key := prefix + p.PremadeGroup
+					seenSquad[key] = append(seenSquad[key], name)
+				}
+			}
+			for key, members := range seenSquad {
+				squads = append(squads, fmt.Sprintf("%s车队(%s)", key, strings.Join(members, "+")))
+			}
+		}
+		collectTeam("我方", res.BlueTeam)
+		collectTeam("敌方", res.RedTeam)
+
+		var parts []string
+		if len(hot) > 0 {
+			parts = append(parts, "连胜手感: "+strings.Join(hot, ", "))
+		}
+		if len(tilted) > 0 {
+			parts = append(parts, "连败预警: "+strings.Join(tilted, ", "))
+		}
+		if len(squads) > 0 {
+			parts = append(parts, "开黑车队: "+strings.Join(squads, "; "))
+		}
+		if len(parts) == 0 {
+			return "【状态预警】当前未检测到明显连胜/连败或开黑车队"
+		}
+		return "【状态预警】" + strings.Join(parts, " | ")
+	}
+
+	// Default: "teammates"
+	var allyEntries []string
+	for _, p := range res.BlueTeam {
+		entry := formatTeammateHorse(p)
+		if p.PremadeGroup != "" && p.PremadeSize >= 2 {
+			entry += fmt.Sprintf("[车队%s]", p.PremadeGroup)
+		}
+		allyEntries = append(allyEntries, entry)
+	}
+
+	var enemyTop []string
+	var enemyBottom []string
+	for _, p := range res.RedTeam {
+		name := cleanName(p.SummonerName)
 		if p.HorseTier == "s_plus" || p.HorseTier == "s" {
 			enemyTop = append(enemyTop, fmt.Sprintf("%s(%s,%s)", name, p.HorseRank, p.HorseTag))
 		} else if p.HorseTier == "d" || p.HorseTier == "c" {
@@ -1040,24 +1313,21 @@ func (a *Analyzer) GenerateHorseReport(res *MatchAnalysisResult) (report string)
 		}
 	}
 
-	var parts []string
-	if len(allyTop) > 0 {
-		parts = append(parts, fmt.Sprintf("💪我方大核: %s", strings.Join(allyTop, "; ")))
-	}
-	if len(allyBottom) > 0 {
-		parts = append(parts, fmt.Sprintf("⚠️我方防崩: %s", strings.Join(allyBottom, "; ")))
+	var sections []string
+	if len(allyEntries) > 0 {
+		sections = append(sections, "【队友马匹】"+strings.Join(allyEntries, " | "))
 	}
 	if len(enemyTop) > 0 {
-		parts = append(parts, fmt.Sprintf("🚨敌方通天大爹: %s", strings.Join(enemyTop, "; ")))
+		sections = append(sections, fmt.Sprintf("🚨敌方通天大爹: %s", strings.Join(enemyTop, "; ")))
 	}
 	if len(enemyBottom) > 0 {
-		parts = append(parts, fmt.Sprintf("🎯敌方下水道突破口: %s", strings.Join(enemyBottom, "; ")))
+		sections = append(sections, fmt.Sprintf("🎯敌方下水道突破口: %s", strings.Join(enemyBottom, "; ")))
 	}
 
-	if len(parts) == 0 {
-		return "【对局战报】双方战力均衡，均为 A/B 级中流砥柱，稳扎稳打即可！"
+	if len(sections) == 0 {
+		return "【对局战报】暂无队友战绩数据"
 	}
-	return "【对局战报】" + strings.Join(parts, " | ")
+	return strings.Join(sections, " | ")
 }
 
 // SearchAndAnalyzePlayer searches for a summoner by name, riot id, or puuid, and runs the 6-tier combat analysis
@@ -1405,4 +1675,199 @@ func calculateCompositeScoreV2(res *PlayerAnalysis, streak int) {
 	} else {
 		res.HorseTag = "均势发挥/稳健基石"
 	}
+}
+
+type todayGameSample struct {
+	GameCreationMs int64
+	Win            bool
+	Kills          int
+	Deaths         int
+	Assists        int
+}
+
+func computeTodayStats(samples []todayGameSample, now time.Time, lossLimit int) *TodayStats {
+	if lossLimit <= 0 {
+		lossLimit = 3
+	}
+	todayStr := now.Format("2006-01-02")
+	stats := &TodayStats{Date: todayStr}
+
+	var todayGames []todayGameSample
+	for _, s := range samples {
+		if s.GameCreationMs <= 0 {
+			continue
+		}
+		t := time.UnixMilli(s.GameCreationMs).In(now.Location())
+		if t.Format("2006-01-02") == todayStr {
+			todayGames = append(todayGames, s)
+		}
+	}
+
+	if len(todayGames) == 0 {
+		return stats
+	}
+
+	// Ensure newest first
+	sort.Slice(todayGames, func(i, j int) bool {
+		return todayGames[i].GameCreationMs > todayGames[j].GameCreationMs
+	})
+
+	totalK, totalD, totalA := 0, 0, 0
+	streakDecided := false
+	for _, g := range todayGames {
+		stats.Games++
+		if g.Win {
+			stats.Wins++
+		} else {
+			stats.Losses++
+		}
+		totalK += g.Kills
+		totalD += g.Deaths
+		totalA += g.Assists
+
+		if !streakDecided {
+			if stats.CurrentStreak == 0 {
+				if g.Win {
+					stats.CurrentStreak = 1
+				} else {
+					stats.CurrentStreak = -1
+				}
+			} else if stats.CurrentStreak > 0 && g.Win {
+				stats.CurrentStreak++
+			} else if stats.CurrentStreak < 0 && !g.Win {
+				stats.CurrentStreak--
+			} else {
+				streakDecided = true
+			}
+		}
+	}
+
+	stats.WinRate = float64(stats.Wins) * 100.0 / float64(stats.Games)
+	denom := float64(totalD)
+	if denom < 1 {
+		denom = 1
+	}
+	stats.AvgKDA = float64(totalK+totalA) / denom
+	if stats.CurrentStreak <= -lossLimit {
+		stats.TiltWarning = true
+	}
+	return stats
+}
+
+// GetTodayStats fetches current summoner's match history for today and computes streak / tilt status
+func (a *Analyzer) GetTodayStats() (*TodayStats, error) {
+	if a == nil || a.client == nil {
+		return &TodayStats{Date: time.Now().Format("2006-01-02")}, nil
+	}
+	curr, err := a.client.GetCurrentSummoner()
+	if err != nil || curr == nil || curr.Puuid == "" {
+		return &TodayStats{Date: time.Now().Format("2006-01-02")}, err
+	}
+
+	endpoint := fmt.Sprintf("/lol-match-history/v1/products/lol/%s/matches?begIndex=0&endIndex=20", curr.Puuid)
+	status, body, err := a.client.Request(http.MethodGet, endpoint, nil)
+	if err != nil || status != http.StatusOK {
+		return &TodayStats{Date: time.Now().Format("2006-01-02")}, fmt.Errorf("获取今日战绩失败")
+	}
+
+	var mh struct {
+		Games struct {
+			Games []struct {
+				GameCreation int64 `json:"gameCreation"`
+				Participants []struct {
+					Stats struct {
+						Win     bool `json:"win"`
+						Kills   int  `json:"kills"`
+						Deaths  int  `json:"deaths"`
+						Assists int  `json:"assists"`
+					} `json:"stats"`
+				} `json:"participants"`
+			} `json:"games"`
+		} `json:"games"`
+	}
+	if err := json.Unmarshal(body, &mh); err != nil {
+		return &TodayStats{Date: time.Now().Format("2006-01-02")}, err
+	}
+
+	samples := make([]todayGameSample, 0, len(mh.Games.Games))
+	for _, g := range mh.Games.Games {
+		if len(g.Participants) == 0 {
+			continue
+		}
+		st := g.Participants[0].Stats
+		samples = append(samples, todayGameSample{
+			GameCreationMs: g.GameCreation,
+			Win:            st.Win,
+			Kills:          st.Kills,
+			Deaths:         st.Deaths,
+			Assists:        st.Assists,
+		})
+	}
+
+	cfg := config.Get()
+	return computeTodayStats(samples, time.Now(), cfg.TiltGuard.LossStreakLimit), nil
+}
+
+// DefaultAramChampions provides popular ARAM picks even when the client is offline
+var DefaultAramChampions = []ChampionOption{
+	{ID: 81, Name: "伊泽瑞尔 (Ezreal)"},
+	{ID: 51, Name: "凯特琳 (Caitlyn)"},
+	{ID: 202, Name: "烬 (Jhin)"},
+	{ID: 99, Name: "拉克丝 (Lux)"},
+	{ID: 22, Name: "艾希 (Ashe)"},
+	{ID: 222, Name: "金克丝 (Jinx)"},
+	{ID: 145, Name: "卡莎 (Kai'Sa)"},
+	{ID: 110, Name: "韦鲁斯 (Varus)"},
+	{ID: 126, Name: "杰斯 (Jayce)"},
+	{ID: 63, Name: "布兰德 (Brand)"},
+	{ID: 101, Name: "泽拉斯 (Xerath)"},
+	{ID: 115, Name: "吉格斯 (Ziggs)"},
+	{ID: 45, Name: "维迦 (Veigar)"},
+	{ID: 134, Name: "辛德拉 (Syndra)"},
+	{ID: 103, Name: "阿狸 (Ahri)"},
+	{ID: 55, Name: "卡特琳娜 (Katarina)"},
+	{ID: 360, Name: "莎弥拉 (Samira)"},
+	{ID: 238, Name: "劫 (Zed)"},
+	{ID: 157, Name: "亚索 (Yasuo)"},
+	{ID: 777, Name: "永恩 (Yone)"},
+	{ID: 64, Name: "李青 (Lee Sin)"},
+	{ID: 555, Name: "派克 (Pyke)"},
+	{ID: 412, Name: "锤石 (Thresh)"},
+	{ID: 53, Name: "布里茨 (Blitzcrank)"},
+	{ID: 25, Name: "莫甘娜 (Morgana)"},
+	{ID: 76, Name: "奈德丽 (Nidalee)"},
+	{ID: 67, Name: "薇恩 (Vayne)"},
+	{ID: 96, Name: "克格莫 (Kog'Maw)"},
+	{ID: 517, Name: "塞拉斯 (Sylas)"},
+	{ID: 266, Name: "亚托克斯 (Aatrox)"},
+}
+
+// GetChampionOptions returns full champion list from LCU if connected, or curated defaults
+func (a *Analyzer) GetChampionOptions() []ChampionOption {
+	if a != nil && a.client != nil {
+		status, body, err := a.client.Request(http.MethodGet, "/lol-game-data/assets/v1/champion-summary.json", nil)
+		if err == nil && status == http.StatusOK {
+			var raw []struct {
+				ID    int    `json:"id"`
+				Name  string `json:"name"`
+				Alias string `json:"alias"`
+			}
+			if json.Unmarshal(body, &raw) == nil && len(raw) > 10 {
+				opts := make([]ChampionOption, 0, len(raw))
+				for _, c := range raw {
+					if c.ID <= 0 {
+						continue
+					}
+					label := c.Name
+					if c.Alias != "" && c.Alias != c.Name {
+						label = fmt.Sprintf("%s (%s)", c.Name, c.Alias)
+					}
+					opts = append(opts, ChampionOption{ID: c.ID, Name: label})
+				}
+				sort.Slice(opts, func(i, j int) bool { return opts[i].ID < opts[j].ID })
+				return opts
+			}
+		}
+	}
+	return DefaultAramChampions
 }

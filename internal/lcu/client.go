@@ -240,3 +240,63 @@ func (c *Client) SendChatMessage(message string) error {
 	}
 	return nil
 }
+
+// ChampSelectBenchSession holds ARAM bench state and local player's current champion
+type ChampSelectBenchSession struct {
+	BenchEnabled      bool  `json:"benchEnabled"`
+	BenchChampionIDs  []int `json:"benchChampionIds"`
+	LocalChampionID   int   `json:"localChampionId"`
+}
+
+// GetChampSelectBenchSession reads the active champ select bench state (for ARAM auto-swap)
+func (c *Client) GetChampSelectBenchSession() (*ChampSelectBenchSession, error) {
+	status, body, err := c.Request(http.MethodGet, "/lol-champ-select/v1/session", nil)
+	if err != nil || status != http.StatusOK {
+		return nil, fmt.Errorf("获取选人状态失败 (HTTP %d): %w", status, err)
+	}
+
+	var raw struct {
+		BenchEnabled     bool  `json:"benchEnabled"`
+		LocalPlayerCell  int64 `json:"localPlayerCellId"`
+		BenchChampions   []struct {
+			ChampionID int `json:"championId"`
+		} `json:"benchChampions"`
+		MyTeam []struct {
+			CellID     int64 `json:"cellId"`
+			ChampionID int   `json:"championId"`
+		} `json:"myTeam"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+
+	res := &ChampSelectBenchSession{
+		BenchEnabled:     raw.BenchEnabled,
+		BenchChampionIDs: make([]int, 0, len(raw.BenchChampions)),
+	}
+	for _, bc := range raw.BenchChampions {
+		if bc.ChampionID > 0 {
+			res.BenchChampionIDs = append(res.BenchChampionIDs, bc.ChampionID)
+		}
+	}
+	for _, m := range raw.MyTeam {
+		if m.CellID == raw.LocalPlayerCell {
+			res.LocalChampionID = m.ChampionID
+			break
+		}
+	}
+	return res, nil
+}
+
+// BenchSwap swaps local player's champion with a champion on the ARAM bench
+func (c *Client) BenchSwap(championID int) error {
+	endpoint := fmt.Sprintf("/lol-champ-select/v1/session/bench/swap/%d", championID)
+	status, body, err := c.Request(http.MethodPost, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK && status != http.StatusNoContent {
+		return fmt.Errorf("备选池交换失败 (HTTP %d): %s", status, string(body))
+	}
+	return nil
+}

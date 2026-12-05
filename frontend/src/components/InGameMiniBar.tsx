@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Maximize2, X, Minus, Flame } from 'lucide-react';
 import type { PlayerAnalysis } from '../services/wailsBridge';
+import type { Language } from '../i18n/translations';
 import appLogo from '../assets/appicon.png';
 
 interface InGameMiniBarProps {
   players: PlayerAnalysis[];
+  lang?: Language;
   onRestore: () => void;
   onMinimize: () => void;
   onClose: () => void;
@@ -12,52 +14,29 @@ interface InGameMiniBarProps {
 
 export function InGameMiniBar({
   players,
+  lang = 'zh',
   onRestore,
   onMinimize,
   onClose,
 }: InGameMiniBarProps) {
+  const isEn = lang === 'en';
   const [hoveredPlayer, setHoveredPlayer] = useState<PlayerAnalysis | null>(null);
 
-  // Get color by tier
   const getTierBadge = (tier: string) => {
     switch (tier) {
       case 's_plus':
-        return {
-          bg: 'bg-gradient-to-r from-amber-500/30 to-yellow-500/20 border-amber-400 text-amber-200',
-          label: 'S+',
-          shadow: 'shadow-[0_0_8px_rgba(245,158,11,0.4)]',
-        };
+        return { bg: 'bg-amber-500/20 border-amber-400/50 text-amber-200', label: 'S+' };
       case 's':
-        return {
-          bg: 'bg-emerald-500/20 border-emerald-400 text-emerald-300',
-          label: 'S',
-          shadow: 'shadow-[0_0_6px_rgba(52,211,153,0.3)]',
-        };
+        return { bg: 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200', label: 'S' };
       case 'a':
-        return {
-          bg: 'bg-cyan-500/20 border-cyan-400 text-cyan-300',
-          label: 'A',
-          shadow: '',
-        };
+        return { bg: 'bg-sky-500/20 border-sky-400/45 text-sky-200', label: 'A' };
       case 'b':
-        return {
-          bg: 'bg-blue-500/20 border-blue-400 text-blue-300',
-          label: 'B',
-          shadow: '',
-        };
+        return { bg: 'bg-slate-500/20 border-slate-400/40 text-slate-200', label: 'B' };
       case 'c':
-        return {
-          bg: 'bg-orange-500/20 border-orange-400 text-orange-300',
-          label: 'C',
-          shadow: '',
-        };
+        return { bg: 'bg-orange-500/20 border-orange-400/45 text-orange-200', label: 'C' };
       case 'd':
       default:
-        return {
-          bg: 'bg-rose-500/20 border-rose-500 text-rose-300',
-          label: 'D',
-          shadow: 'shadow-[0_0_6px_rgba(244,63,94,0.3)]',
-        };
+        return { bg: 'bg-rose-500/20 border-rose-400/50 text-rose-200', label: 'D' };
     }
   };
 
@@ -66,18 +45,21 @@ export function InGameMiniBar({
   return (
     <div
       style={{ '--wails-draggable': 'drag' } as React.CSSProperties}
-      className="w-full h-full glass-panel border border-cyan-400/35 rounded-2xl px-2.5 py-1.5 flex items-center justify-between shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-2xl select-none relative overflow-hidden"
+      className="w-full h-full bg-[var(--theme-header-bg)]/95 border border-[var(--theme-border)] rounded-2xl px-3 py-1.5 flex items-center justify-between shadow-[0_10px_28px_rgba(0,0,0,0.45)] select-none relative"
     >
-      {/* Brand & Mini Icon */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <div className="w-5 h-5 rounded-lg bg-gradient-to-br from-cyan-400/20 to-indigo-500/20 border border-white/10 flex items-center justify-center p-0.5">
-          <img src={appLogo} alt="Logo" className="w-full h-full object-contain" />
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="w-5 h-5 rounded-md overflow-hidden border border-white/10">
+          <img src={appLogo} alt="Logo" className="w-full h-full object-cover" />
         </div>
-        <span className="text-[10px] font-bold text-cyan-300 hidden sm:inline tracking-wide">战力胶囊</span>
+        <span className="text-[11px] font-semibold text-slate-200 hidden sm:inline">
+          {isEn ? 'Radar' : '战力胶囊'}
+        </span>
       </div>
 
-      {/* 5 Teammates Fast Badges */}
-      <div className="flex items-center gap-1.5 flex-1 justify-center px-2">
+      <div
+        style={{ '--wails-draggable': 'no-drag' } as React.CSSProperties}
+        className="flex items-center gap-1.5 flex-1 justify-center px-2"
+      >
         {allyList.length > 0 ? (
           allyList.map((p, idx) => {
             const badge = getTierBadge(p.horseTier);
@@ -86,67 +68,58 @@ export function InGameMiniBar({
                 key={p.puuid || idx}
                 onMouseEnter={() => setHoveredPlayer(p)}
                 onMouseLeave={() => setHoveredPlayer(null)}
-                className={`relative px-2 py-0.5 rounded-lg border text-[11px] font-black cursor-pointer transition-all hover:scale-110 flex items-center gap-1 ${badge.bg} ${badge.shadow}`}
+                title={`${p.summonerName} · ${p.horseRank || badge.label} · ${(p.winRate ?? 0).toFixed(0)}%`}
+                className={`px-2 py-0.5 rounded-md border text-[11px] font-bold cursor-default transition-transform hover:scale-105 flex items-center gap-1 ${badge.bg}`}
               >
                 <span>{badge.label}</span>
                 {p.score !== undefined && (
-                  <span className="text-[9px] font-mono opacity-80">{p.score}</span>
+                  <span className="text-[10px] font-mono opacity-80">{p.score}</span>
                 )}
-                {p.isTilted && <Flame className="w-2.5 h-2.5 text-rose-400 animate-pulse" />}
+                {p.isTilted && <Flame className="w-2.5 h-2.5 text-rose-400" />}
               </div>
             );
           })
         ) : (
-          <span className="text-[11px] text-slate-300 font-medium">进入对局自动感知马力</span>
+          <span className="text-[11px] text-slate-400">
+            {isEn ? 'Waiting for match...' : '进入对局自动感知战力'}
+          </span>
         )}
       </div>
 
-      {/* Control Actions */}
       <div
         style={{ '--wails-draggable': 'no-drag' } as React.CSSProperties}
         className="flex items-center gap-1 shrink-0"
       >
         <button
           onClick={onRestore}
-          title="展开完整窗口"
-          className="p-1 rounded-lg glass-pill text-slate-300 hover:text-white transition-colors cursor-pointer"
+          title={isEn ? 'Expand' : '展开窗口'}
+          className="w-6 h-6 rounded-md hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
         >
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={onMinimize}
-          title="最小化"
-          className="p-1 rounded-lg glass-pill text-slate-300 hover:text-white transition-colors cursor-pointer"
+          title={isEn ? 'Minimize' : '最小化'}
+          className="w-6 h-6 rounded-md hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={onClose}
-          title="关闭"
-          className="p-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/35 border border-rose-500/30 text-rose-300 hover:text-white transition-colors cursor-pointer"
+          title={isEn ? 'Close' : '关闭'}
+          className="w-6 h-6 rounded-md hover:bg-rose-500/25 text-slate-400 hover:text-rose-200 flex items-center justify-center transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Floating Hover Popover */}
       {hoveredPlayer && (
         <div
           style={{ '--wails-draggable': 'no-drag' } as React.CSSProperties}
-          className="absolute -bottom-20 left-1/2 -translate-x-1/2 z-50 glass-panel border border-cyan-400/40 rounded-xl p-2.5 shadow-2xl text-left pointer-events-none min-w-[220px] animate-in fade-in zoom-in-95 duration-150"
+          className="fixed bottom-1 left-1/2 -translate-x-1/2 z-50 bg-[var(--theme-dropdown-bg)] border border-[var(--theme-border)] rounded-xl px-3 py-1.5 shadow-xl text-left pointer-events-none whitespace-nowrap"
         >
-          <div className="flex items-center justify-between text-xs font-bold text-white mb-1">
-            <span className="truncate max-w-[130px]">{hoveredPlayer.summonerName}</span>
-            <span className="text-amber-300 font-mono">{hoveredPlayer.score}分</span>
-          </div>
-          <div className="text-[10px] text-slate-300 flex items-center justify-between font-mono mb-1">
-            <span>胜率: {hoveredPlayer.winRate.toFixed(1)}%</span>
-            <span>KDA: {hoveredPlayer.kda.toFixed(2)}</span>
-            <span>{hoveredPlayer.rankTier || '暂无段位'}</span>
-          </div>
-          <div className="text-[10px] text-cyan-300 truncate font-medium">
-            {hoveredPlayer.horseRank}: {hoveredPlayer.horseTag}
-          </div>
+          <span className="text-[11px] font-semibold text-white mr-2">{hoveredPlayer.summonerName}</span>
+          <span className="text-[11px] text-amber-300 font-mono">{hoveredPlayer.score}</span>
         </div>
       )}
     </div>

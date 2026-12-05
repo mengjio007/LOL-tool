@@ -3,8 +3,11 @@ package lcu
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -22,8 +25,9 @@ var (
 	procProcess32Next            = modKernel32.NewProc("Process32NextW")
 	procOpenProcess              = modKernel32.NewProc("OpenProcess")
 	procCloseHandle              = modKernel32.NewProc("CloseHandle")
-	procReadProcessMemory        = modKernel32.NewProc("ReadProcessMemory")
-	procNtQueryInfoProcess       = modNtdll.NewProc("NtQueryInformationProcess")
+	procReadProcessMemory         = modKernel32.NewProc("ReadProcessMemory")
+	procQueryFullProcessImageName = modKernel32.NewProc("QueryFullProcessImageNameW")
+	procNtQueryInfoProcess        = modNtdll.NewProc("NtQueryInformationProcess")
 
 	portRegex  = regexp.MustCompile(`--app-port=(\d+)`)
 	tokenRegex = regexp.MustCompile(`--remoting-auth-token=([\w-]+)`)
@@ -59,17 +63,10 @@ type processBasicInformation struct {
 	InheritedFromUniqueProcessId uintptr
 }
 
-// GetProcessCommandLine retrieves the full command line of the target executable by inspecting its PEB
-func GetProcessCommandLine(targetName string) (result string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("读取进程内存发生异常: %v", r)
-		}
-	}()
-
+func findProcessID(targetName string) (uint32, error) {
 	snapshot, _, _ := procCreateToolhelp32Snapshot.Call(0x00000002, 0)
 	if int(snapshot) == -1 {
-		return "", errors.New("创建进程快照失败")
+		return 0, errors.New("创建进程快照失败")
 	}
 	defer procCloseHandle.Call(snapshot)
 
@@ -78,24 +75,106 @@ func GetProcessCommandLine(targetName string) (result string, err error) {
 
 	ret, _, _ := procProcess32First.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
 	if ret == 0 {
-		return "", errors.New("遍历进程失败")
+		return 0, errors.New("遍历进程失败")
 	}
 
-	var pid uint32
 	for {
 		name := syscall.UTF16ToString(entry.ExeFile[:])
-		if name == targetName {
-			pid = entry.ProcessID
-			break
+		if strings.EqualFold(name, targetName) {
+			return entry.ProcessID, nil
 		}
 		ret, _, _ = procProcess32Next.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
 		if ret == 0 {
 			break
 		}
 	}
+	return 0, fmt.Errorf("未检测到英雄联盟客户端 (%s)", targetName)
+}
 
-	if pid == 0 {
-		return "", fmt.Errorf("未找到客户端进程: %s", targetName)
+func getProcessExePath(pid uint32) (string, error) {
+	// PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, works across elevation boundaries on Windows
+	hProcess, _, _ := procOpenProcess.Call(0x1000, 0, uintptr(pid))
+	if hProcess == 0 {
+		return "", fmt.Errorf("无法查询进程路径 PID %d", pid)
+	}
+	defer procCloseHandle.Call(hProcess)
+
+	buf := make([]uint16, 1024)
+	size := uint32(len(buf))
+	ret, _, _ := procQueryFullProcessImageName.Call(
+		hProcess,
+		0,
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(unsafe.Pointer(&size)),
+	)
+	if ret == 0 || size == 0 {
+		return "", errors.New("QueryFullProcessImageNameW 失败")
+	}
+	return syscall.UTF16ToString(buf[:size]), nil
+}
+
+func parseLockfileContent(content string) (int, string, error) {
+	parts := strings.Split(strings.TrimSpace(content), ":")
+	if len(parts) < 5 {
+		return 0, "", errors.New("lockfile 格式无效")
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(parts[2]))
+	if err != nil || port <= 0 {
+		return 0, "", errors.New("lockfile 端口无效")
+	}
+	token := strings.TrimSpace(parts[3])
+	if token == "" {
+		return 0, "", errors.New("lockfile Token 为空")
+	}
+	return port, token, nil
+}
+
+func getCredentialsFromLockfile(pid uint32) (int, string, error) {
+	var candidates []string
+	if exePath, err := getProcessExePath(pid); err == nil && exePath != "" {
+		dir := filepath.Dir(exePath)
+		candidates = append(candidates,
+			filepath.Join(dir, "lockfile"),
+			filepath.Join(filepath.Dir(dir), "lockfile"),
+		)
+	}
+	candidates = append(candidates,
+		`C:\Riot Games\League of Legends\lockfile`,
+		`D:\WeGameApps\英雄联盟\LeagueClient\lockfile`,
+		`C:\WeGameApps\英雄联盟\LeagueClient\lockfile`,
+		`E:\WeGameApps\英雄联盟\LeagueClient\lockfile`,
+		`D:\英雄联盟\LeagueClient\lockfile`,
+		`D:\League of Legends\lockfile`,
+	)
+
+	seen := make(map[string]bool, len(candidates))
+	for _, p := range candidates {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if port, token, err := parseLockfileContent(string(data)); err == nil {
+			return port, token, nil
+		}
+	}
+	return 0, "", errors.New("未找到可读的 lockfile")
+}
+
+// GetProcessCommandLine retrieves the full command line of the target executable by inspecting its PEB
+func GetProcessCommandLine(targetName string) (result string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("读取进程内存发生异常: %v", r)
+		}
+	}()
+
+	pid, err := findProcessID(targetName)
+	if err != nil {
+		return "", err
 	}
 
 	// 打开进程读取命令行 (PROCESS_QUERY_INFORMATION | PROCESS_VM_READ = 0x0410)
@@ -120,7 +199,7 @@ func GetProcessCommandLine(targetName string) (result string, err error) {
 
 	var processParamsAddr uintptr
 	var bytesRead uintptr
-	ret, _, _ = procReadProcessMemory.Call(
+	ret, _, _ := procReadProcessMemory.Call(
 		hProcess,
 		pbi.PebBaseAddress+0x20,
 		uintptr(unsafe.Pointer(&processParamsAddr)),
@@ -163,7 +242,7 @@ func GetProcessCommandLine(targetName string) (result string, err error) {
 	return syscall.UTF16ToString(cmdBuf), nil
 }
 
-// GetCredentials extracts the port and token from LeagueClientUx.exe
+// GetCredentials extracts the port and token from LeagueClientUx.exe (PEB first, then lockfile fallback)
 func GetCredentials() (port int, token string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -171,22 +250,29 @@ func GetCredentials() (port int, token string, err error) {
 		}
 	}()
 
-	cmdline, err := GetProcessCommandLine(lolProcessName)
+	pid, err := findProcessID(lolProcessName)
 	if err != nil {
 		return 0, "", err
 	}
 
-	portMatches := portRegex.FindStringSubmatch(cmdline)
-	tokenMatches := tokenRegex.FindStringSubmatch(cmdline)
-
-	if len(portMatches) < 2 || len(tokenMatches) < 2 {
-		return 0, "", errors.New("解析端口或 Token 失败")
+	cmdline, cmdErr := GetProcessCommandLine(lolProcessName)
+	if cmdErr == nil {
+		portMatches := portRegex.FindStringSubmatch(cmdline)
+		tokenMatches := tokenRegex.FindStringSubmatch(cmdline)
+		if len(portMatches) >= 2 && len(tokenMatches) >= 2 {
+			if p, convErr := strconv.Atoi(portMatches[1]); convErr == nil && p > 0 {
+				return p, tokenMatches[1], nil
+			}
+		}
 	}
 
-	port, err = strconv.Atoi(portMatches[1])
-	if err != nil {
-		return 0, "", errors.New("端口转换为整数失败")
+	// Fallback: read lockfile (works even when LeagueClientUx.exe is elevated)
+	if lfPort, lfToken, lfErr := getCredentialsFromLockfile(pid); lfErr == nil {
+		return lfPort, lfToken, nil
 	}
 
-	return port, tokenMatches[1], nil
+	if cmdErr != nil {
+		return 0, "", cmdErr
+	}
+	return 0, "", errors.New("解析客户端端口或 Token 失败")
 }

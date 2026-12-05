@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Skull,
   X,
@@ -11,10 +11,13 @@ import {
 } from 'lucide-react';
 import type { DeathInfo, DeathVideoConfig } from '../services/wailsBridge';
 import { WailsBridge } from '../services/wailsBridge';
+import type { Language } from '../i18n/translations';
 
 interface DeathVideoOverlayProps {
   deathInfo: DeathInfo | null;
   config: DeathVideoConfig;
+  activePlatformKey?: string;
+  lang?: Language;
   onClose: () => void;
   onUpdateFolder?: (folder: string) => void;
 }
@@ -22,11 +25,15 @@ interface DeathVideoOverlayProps {
 export function DeathVideoOverlay({
   deathInfo,
   config,
+  activePlatformKey,
+  lang = 'zh',
   onClose,
   onUpdateFolder,
 }: DeathVideoOverlayProps) {
-  const [remainingTime, setRemainingTime] = useState<number>(0);
-  const [initialTime, setInitialTime] = useState<number>(20);
+  const isEn = lang === 'en';
+  const initialSec = Math.max(1, Math.ceil(deathInfo?.respawnTimer || 20));
+  const [remainingTime, setRemainingTime] = useState<number>(initialSec);
+  const [initialTime, setInitialTime] = useState<number>(initialSec);
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [isLoadingVideo, setIsLoadingVideo] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -34,17 +41,37 @@ export function DeathVideoOverlay({
   const [volume, setVolume] = useState(config.volume ?? 40);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Sync remaining respawn timer
+  const handleSafeClose = useCallback(() => {
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = 0;
+      videoRef.current.muted = true;
+    }
+    WailsBridge.closeWebVideoWindow();
+    onClose();
+  }, [onClose]);
+
+  // Escape key closes overlay cleanly
   useEffect(() => {
-    if (deathInfo?.respawnTimer) {
-      setRemainingTime(Math.ceil(deathInfo.respawnTimer));
-      if (!initialTime || deathInfo.respawnTimer > initialTime) {
-        setInitialTime(Math.max(1, Math.ceil(deathInfo.respawnTimer)));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleSafeClose();
       }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSafeClose]);
+
+  // Sync live respawn timer updates
+  useEffect(() => {
+    if (deathInfo?.respawnTimer && deathInfo.respawnTimer > 0) {
+      const next = Math.ceil(deathInfo.respawnTimer);
+      setRemainingTime(next);
+      setInitialTime((prev) => (next > prev ? next : prev));
     }
   }, [deathInfo?.respawnTimer]);
 
-  // Countdown timer interval
+  // Countdown interval
   useEffect(() => {
     const timer = setInterval(() => {
       setRemainingTime((prev) => {
@@ -58,61 +85,64 @@ export function DeathVideoOverlay({
     return () => clearInterval(timer);
   }, []);
 
-  // Video source loading logic
-  const loadNextVideo = async () => {
-    if (config.source === 'local') {
-      if (!config.localFolder) {
-        setVideoError('尚未选择本地视频文件夹，请选择后即可秒级播放');
-        return;
-      }
-      setIsLoadingVideo(true);
-      setVideoError(null);
-      try {
-        const streamUrl = await WailsBridge.getRandomVideoURL(config.localFolder);
-        if (streamUrl) {
-          setVideoUrl(streamUrl);
-        } else {
-          setVideoError('文件夹中未找到可播放视频 (.mp4 / .webm)');
-        }
-      } catch (err: any) {
-        setVideoError(err?.message || '读取本地视频失败');
-      } finally {
-        setIsLoadingVideo(false);
-      }
+  // Auto-close on test respawn reaching 0
+  useEffect(() => {
+    if (remainingTime === 0 && deathInfo?.isTest && config.autoCloseOnRespawn) {
+      handleSafeClose();
     }
-  };
+  }, [remainingTime, deathInfo?.isTest, config.autoCloseOnRespawn, handleSafeClose]);
+
+  const loadNextVideo = useCallback(async () => {
+    if (config.source !== 'local') return;
+    if (!config.localFolder) {
+      setVideoError(
+        isEn
+          ? 'No local video folder selected yet. Pick a folder to play instantly.'
+          : '尚未选择本地视频文件夹，请选择后即可秒级播放'
+      );
+      return;
+    }
+    setIsLoadingVideo(true);
+    setVideoError(null);
+    try {
+      const streamUrl = await WailsBridge.getRandomVideoURL(config.localFolder);
+      if (streamUrl) {
+        setVideoUrl(streamUrl);
+      } else {
+        setVideoError(
+          isEn
+            ? 'No playable videos (.mp4 / .webm) found in this folder.'
+            : '文件夹中未找到可播放视频 (.mp4 / .webm)'
+        );
+      }
+    } catch (err: any) {
+      setVideoError(err?.message || (isEn ? 'Failed to load local video' : '读取本地视频失败'));
+    } finally {
+      setIsLoadingVideo(false);
+    }
+  }, [config.source, config.localFolder, isEn]);
 
   useEffect(() => {
     loadNextVideo();
-  }, [config.source, config.localFolder]);
+  }, [loadNextVideo]);
 
-  // Web video native browser capsule lifecycle
+  // Single owner of web video window lifecycle
   useEffect(() => {
     if (config.source === 'douyin') {
-      WailsBridge.openWebVideoWindow();
+      WailsBridge.openWebVideoWindow(activePlatformKey);
     }
     return () => {
-      WailsBridge.closeWebVideoWindow();
+      if (config.source === 'douyin') {
+        WailsBridge.closeWebVideoWindow();
+      }
     };
-  }, [config.source]);
+  }, [config.source, activePlatformKey]);
 
-  // Handle video element volume
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.volume = isMuted ? 0 : volume / 100;
     }
   }, [volume, isMuted, videoUrl]);
-
-  // Instant kill audio on unmount / close
-  const handleSafeClose = () => {
-    if (videoRef.current) {
-      videoRef.current.pause();
-      videoRef.current.currentTime = 0;
-      videoRef.current.muted = true;
-    }
-    WailsBridge.closeWebVideoWindow();
-    onClose();
-  };
 
   const handlePickFolder = async () => {
     try {
@@ -120,7 +150,9 @@ export function DeathVideoOverlay({
       if (folder && onUpdateFolder) {
         onUpdateFolder(folder);
       }
-    } catch {}
+    } catch {
+      // user cancelled
+    }
   };
 
   const progressPercent = Math.max(
@@ -129,143 +161,137 @@ export function DeathVideoOverlay({
   );
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-[440px] glass-panel border border-rose-500/40 rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
-        {/* Top Header: Death Status & Respawn Timer */}
-        <div className="bg-slate-950/60 backdrop-blur-xl px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 animate-pulse shadow-[0_0_10px_rgba(244,63,94,0.3)]">
+    <div className="fixed inset-0 z-[9999] bg-black/65 backdrop-blur-md flex items-center justify-center p-4 apple-fade-in">
+      <div className="relative w-full max-w-[460px] rounded-2xl bg-[var(--theme-dropdown-bg)] border border-[var(--theme-border)] shadow-[0_24px_64px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="px-4 py-3 border-b border-[var(--theme-border)] flex items-center justify-between bg-black/15">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
               <Skull className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
-                <span>阵亡休息区</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30">
+              <div className="text-[13px] font-semibold text-white flex items-center gap-2">
+                <span>{isEn ? 'Death Break' : '阵亡休息区'}</span>
+                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white/8 text-slate-300">
                   {deathInfo?.championName || 'Champion'}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-300 font-mono">
-                复活倒计时:{' '}
-                <span className="text-amber-400 font-bold text-xs">{remainingTime}s</span>
+              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                {isEn ? 'Respawn in ' : '复活倒计时 '}
+                <span className="text-amber-300 font-semibold">{remainingTime}s</span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Volume toggle */}
             <button
               onClick={() => setIsMuted(!isMuted)}
-              className="p-1.5 rounded-lg glass-pill text-slate-300 hover:text-white transition-colors cursor-pointer"
-              title={isMuted ? '取消静音' : '静音'}
+              className="w-7 h-7 rounded-lg bg-white/6 hover:bg-white/12 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              title={isMuted ? (isEn ? 'Unmute' : '取消静音') : (isEn ? 'Mute' : '静音')}
             >
-              {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
             </button>
 
-            {/* Next Video */}
             {config.source === 'local' && (
               <button
                 onClick={loadNextVideo}
                 disabled={isLoadingVideo}
-                className="p-1.5 rounded-lg glass-pill text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
-                title="换一个视频"
+                className="w-7 h-7 rounded-lg bg-white/6 hover:bg-white/12 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title={isEn ? 'Next Video' : '换一个视频'}
               >
-                <RotateCw className={`w-4 h-4 ${isLoadingVideo ? 'animate-spin' : ''}`} />
+                <RotateCw className={`w-3.5 h-3.5 ${isLoadingVideo ? 'animate-spin' : ''}`} />
               </button>
             )}
 
-            {/* Close Button */}
             <button
               onClick={handleSafeClose}
-              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/35 border border-rose-500/30 text-rose-300 hover:text-white transition-colors cursor-pointer"
-              title="立即关闭 (Esc)"
+              className="w-7 h-7 rounded-lg bg-white/6 hover:bg-rose-500/25 text-slate-300 hover:text-rose-200 flex items-center justify-center transition-colors cursor-pointer"
+              title={isEn ? 'Close (Esc)' : '立即关闭 (Esc)'}
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Respawn Countdown Progress Bar */}
-        <div className="w-full bg-slate-900 h-1.5 relative overflow-hidden">
+        {/* Smooth Progress Bar */}
+        <div className="w-full bg-white/5 h-1 overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-1000 ease-linear"
+            className="h-full bg-[var(--theme-primary)] transition-all duration-1000 ease-linear"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
-        {/* Video Player Display Area */}
-        <div className="relative aspect-[9/14] sm:aspect-[9/15] max-h-[560px] w-full bg-black flex items-center justify-center overflow-hidden">
+        {/* Media Viewport */}
+        <div className="relative bg-black/90 aspect-video w-full flex items-center justify-center overflow-hidden">
           {config.source === 'local' ? (
-            videoUrl ? (
+            videoUrl && !videoError ? (
               <video
                 ref={videoRef}
                 src={videoUrl}
                 autoPlay
                 loop
                 playsInline
-                className="w-full h-full object-contain"
+                controls={false}
                 onEnded={loadNextVideo}
+                className="w-full h-full object-contain"
               />
             ) : (
               <div className="p-6 text-center space-y-3">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                  <FolderOpen className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-2xl bg-white/6 border border-white/10 flex items-center justify-center mx-auto text-slate-300">
+                  <FolderOpen className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-slate-300 max-w-[260px] leading-relaxed">
-                  {videoError || '尚未配置本地视频文件夹。建议选择放有搞笑鬼畜、下饭切片或短视频的目录。'}
-                </p>
+                <div className="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">
+                  {videoError ||
+                    (isEn
+                      ? 'Select a local folder containing .mp4 or .webm clips.'
+                      : '尚未配置本地视频文件夹，请选择包含 .mp4 / .webm 的目录')}
+                </div>
                 <button
                   onClick={handlePickFolder}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#c89b3c] to-[#a87f28] text-black font-bold text-xs shadow-md shadow-[#c89b3c]/20 hover:scale-[1.02] transition-transform cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-[var(--theme-primary)] text-white text-xs font-medium hover:brightness-110 transition-all cursor-pointer"
                 >
-                  浏览并选择视频目录
+                  {isEn ? 'Choose Video Folder' : '选择本地视频目录'}
                 </button>
               </div>
             )
           ) : (
-            /* Douyin Native Browser Capsule Display */
-            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-950 via-[#070b14] to-slate-950 space-y-4">
-              <div className="relative">
-                <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.35)] animate-pulse">
-                  <Globe className="w-8 h-8" />
-                </div>
-                <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-cyan-500"></span>
-                </span>
+            <div className="p-6 text-center space-y-3.5 flex flex-col items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--theme-primary)]/15 border border-[var(--theme-primary)]/30 flex items-center justify-center text-[var(--theme-primary)]">
+                <Globe className="w-6 h-6" />
               </div>
-
-              <div className="space-y-1.5">
-                <div className="text-sm font-bold text-white flex items-center justify-center gap-1.5">
-                  <span>在线视频小窗正在独立播放</span>
+              <div className="space-y-1">
+                <div className="text-[13px] font-semibold text-white">
+                  {isEn ? 'Web Video Window Active' : '在线视频小窗正在独立播放'}
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed max-w-[280px]">
-                  已在桌面弹出微型独立播放窗（SQLite 隔离保存登录态），英雄复活时将毫秒级自动关闭。
+                <p className="text-xs text-slate-400 leading-relaxed max-w-[300px]">
+                  {isEn
+                    ? 'A standalone floating player has opened (SQLite-isolated session) and will auto-close on respawn.'
+                    : '已在桌面弹出独立置顶播放窗（SQLite 隔离保存登录态），复活时将自动关闭。'}
                 </p>
               </div>
-
               <div className="flex items-center gap-2 pt-1">
                 <button
-                  onClick={() => WailsBridge.openWebVideoWindow()}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/30 to-indigo-500/30 hover:from-cyan-500/40 hover:to-indigo-500/40 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all"
+                  onClick={() => WailsBridge.openWebVideoWindow(activePlatformKey)}
+                  className="px-3.5 py-1.5 rounded-lg bg-[var(--theme-primary)] text-white text-xs font-medium flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
-                  <span>重新唤起小窗</span>
+                  <span>{isEn ? 'Reopen Window' : '重新唤起小窗'}</span>
                 </button>
                 <button
                   onClick={() => WailsBridge.closeWebVideoWindow()}
-                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-medium cursor-pointer transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/14 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
                 >
-                  关闭小窗
+                  {isEn ? 'Close Window' : '关闭小窗'}
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Bottom Status / Volume Control */}
-        <div className="bg-[#0b101b] px-4 py-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
+        {/* Footer Controls */}
+        <div className="px-4 py-2.5 border-t border-[var(--theme-border)] flex items-center justify-between text-[11px] text-slate-400 bg-black/20">
           <div className="flex items-center gap-2">
-            <span>音量</span>
+            <span>{isEn ? 'Volume' : '音量'}</span>
             <input
               type="range"
               min="0"
@@ -275,21 +301,21 @@ export function DeathVideoOverlay({
                 setVolume(Number(e.target.value));
                 if (isMuted) setIsMuted(false);
               }}
-              className="w-20 h-1 accent-[#c89b3c] cursor-pointer"
+              className="w-20 h-1 accent-[var(--theme-primary)] cursor-pointer"
             />
-            <span className="font-mono text-[10px] text-slate-400">{isMuted ? '静音' : `${volume}%`}</span>
+            <span className="font-mono text-[10px] w-8">{isMuted ? (isEn ? 'Muted' : '静音') : `${volume}%`}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="text-[10px] text-emerald-400 flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
-              <span>复活将自动关闭</span>
+              <span>{isEn ? 'Auto-close' : '复活自动关闭'}</span>
             </span>
             <button
               onClick={handleSafeClose}
-              className="px-2.5 py-0.8 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10px] transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 text-[11px] font-medium transition-colors cursor-pointer"
             >
-              提前返回游戏
+              {isEn ? 'Back to Game' : '返回游戏'}
             </button>
           </div>
         </div>

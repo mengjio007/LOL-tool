@@ -1,5 +1,19 @@
 export namespace analysis {
 	
+	export class ChampionOption {
+	    id: number;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChampionOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	    }
+	}
 	export class ChampionStat {
 	    championId: number;
 	    championName: string;
@@ -58,6 +72,10 @@ export namespace analysis {
 	    isTilted: boolean;
 	    tags: string[];
 	    topChampions: ChampionStat[];
+	    premadeGroup: string;
+	    premadeSize: number;
+	    userTag: string;
+	    userNote: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlayerAnalysis(source);
@@ -102,6 +120,10 @@ export namespace analysis {
 	        this.isTilted = source["isTilted"];
 	        this.tags = source["tags"];
 	        this.topChampions = this.convertValues(source["topChampions"], ChampionStat);
+	        this.premadeGroup = source["premadeGroup"];
+	        this.premadeSize = source["premadeSize"];
+	        this.userTag = source["userTag"];
+	        this.userNote = source["userNote"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -160,6 +182,33 @@ export namespace analysis {
 		    return a;
 		}
 	}
+	
+	export class TodayStats {
+	    date: string;
+	    games: number;
+	    wins: number;
+	    losses: number;
+	    winRate: number;
+	    currentStreak: number;
+	    avgKda: number;
+	    tiltWarning: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TodayStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.games = source["games"];
+	        this.wins = source["wins"];
+	        this.losses = source["losses"];
+	        this.winRate = source["winRate"];
+	        this.currentStreak = source["currentStreak"];
+	        this.avgKda = source["avgKda"];
+	        this.tiltWarning = source["tiltWarning"];
+	    }
+	}
 
 }
 
@@ -197,6 +246,100 @@ export namespace config {
 	        this.strictTiltPenalty = source["strictTiltPenalty"];
 	    }
 	}
+	export class AramBenchConfig {
+	    enabled: boolean;
+	    autoSwap: boolean;
+	    favoriteChampions: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AramBenchConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.autoSwap = source["autoSwap"];
+	        this.favoriteChampions = source["favoriteChampions"];
+	    }
+	}
+	export class FriendChatConfig {
+	    enabled: boolean;
+	    soundEnabled: boolean;
+	    volume: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FriendChatConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.soundEnabled = source["soundEnabled"];
+	        this.volume = source["volume"];
+	    }
+	}
+	export class WellnessConfig {
+	    breakReminderEnabled: boolean;
+	    breakIntervalMinutes: number;
+	    bedtimeEnabled: boolean;
+	    bedtimeHour: number;
+	    bedtimeMinute: number;
+	    maxGamesTonight: number;
+	    autoShutdownAfterMatch: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WellnessConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.breakReminderEnabled = source["breakReminderEnabled"];
+	        this.breakIntervalMinutes = source["breakIntervalMinutes"];
+	        this.bedtimeEnabled = source["bedtimeEnabled"];
+	        this.bedtimeHour = source["bedtimeHour"];
+	        this.bedtimeMinute = source["bedtimeMinute"];
+	        this.maxGamesTonight = source["maxGamesTonight"];
+	        this.autoShutdownAfterMatch = source["autoShutdownAfterMatch"];
+	    }
+	}
+	export class SoundPackConfig {
+	    enabled: boolean;
+	    volume: number;
+	    firstBlood: boolean;
+	    multiKill: boolean;
+	    objectiveSteal: boolean;
+	    deathStreak: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SoundPackConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.volume = source["volume"];
+	        this.firstBlood = source["firstBlood"];
+	        this.multiKill = source["multiKill"];
+	        this.objectiveSteal = source["objectiveSteal"];
+	        this.deathStreak = source["deathStreak"];
+	    }
+	}
+	export class TiltGuardConfig {
+	    enabled: boolean;
+	    pauseAutoQueueOnTilt: boolean;
+	    lossStreakLimit: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TiltGuardConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.pauseAutoQueueOnTilt = source["pauseAutoQueueOnTilt"];
+	        this.lossStreakLimit = source["lossStreakLimit"];
+	    }
+	}
 	export class DeathVideoConfig {
 	    enabled: boolean;
 	    source: string;
@@ -204,6 +347,7 @@ export namespace config {
 	    volume: number;
 	    autoCloseOnRespawn: boolean;
 	    showCountdown: boolean;
+	    minRespawnSeconds: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new DeathVideoConfig(source);
@@ -217,6 +361,7 @@ export namespace config {
 	        this.volume = source["volume"];
 	        this.autoCloseOnRespawn = source["autoCloseOnRespawn"];
 	        this.showCountdown = source["showCountdown"];
+	        this.minRespawnSeconds = source["minRespawnSeconds"];
 	    }
 	}
 	export class Config {
@@ -233,6 +378,11 @@ export namespace config {
 	    fontScale: string;
 	    algorithm: AlgorithmConfig;
 	    deathVideo: DeathVideoConfig;
+	    aramBench: AramBenchConfig;
+	    tiltGuard: TiltGuardConfig;
+	    soundPack: SoundPackConfig;
+	    wellness: WellnessConfig;
+	    friendChat: FriendChatConfig;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -253,6 +403,11 @@ export namespace config {
 	        this.fontScale = source["fontScale"];
 	        this.algorithm = this.convertValues(source["algorithm"], AlgorithmConfig);
 	        this.deathVideo = this.convertValues(source["deathVideo"], DeathVideoConfig);
+	        this.aramBench = this.convertValues(source["aramBench"], AramBenchConfig);
+	        this.tiltGuard = this.convertValues(source["tiltGuard"], TiltGuardConfig);
+	        this.soundPack = this.convertValues(source["soundPack"], SoundPackConfig);
+	        this.wellness = this.convertValues(source["wellness"], WellnessConfig);
+	        this.friendChat = this.convertValues(source["friendChat"], FriendChatConfig);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -273,11 +428,54 @@ export namespace config {
 		    return a;
 		}
 	}
+	
+	
+	
+	
 
 }
 
 export namespace db {
 	
+	export class PlayerNote {
+	    puuid: string;
+	    summonerName: string;
+	    tag: string;
+	    note: string;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlayerNote(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.puuid = source["puuid"];
+	        this.summonerName = source["summonerName"];
+	        this.tag = source["tag"];
+	        this.note = source["note"];
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class VideoHistory {
 	    id: number;
 	    platformKey: string;
@@ -374,6 +572,62 @@ export namespace db {
 
 export namespace lcu {
 	
+	export class ChatMessage {
+	    id: string;
+	    conversationId: string;
+	    fromPid: string;
+	    fromSummonerId: number;
+	    body: string;
+	    timestamp: string;
+	    type: string;
+	    isSelf: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatMessage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.conversationId = source["conversationId"];
+	        this.fromPid = source["fromPid"];
+	        this.fromSummonerId = source["fromSummonerId"];
+	        this.body = source["body"];
+	        this.timestamp = source["timestamp"];
+	        this.type = source["type"];
+	        this.isSelf = source["isSelf"];
+	    }
+	}
+	export class FriendInfo {
+	    pid: string;
+	    puuid: string;
+	    summonerId: number;
+	    name: string;
+	    gameName: string;
+	    gameTag: string;
+	    availability: string;
+	    statusMessage: string;
+	    gameStatus: string;
+	    groupName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FriendInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pid = source["pid"];
+	        this.puuid = source["puuid"];
+	        this.summonerId = source["summonerId"];
+	        this.name = source["name"];
+	        this.gameName = source["gameName"];
+	        this.gameTag = source["gameTag"];
+	        this.availability = source["availability"];
+	        this.statusMessage = source["statusMessage"];
+	        this.gameStatus = source["gameStatus"];
+	        this.groupName = source["groupName"];
+	    }
+	}
 	export class SummonerInfo {
 	    summonerId: number;
 	    puuid: string;
@@ -424,6 +678,10 @@ export namespace service {
 	    port: number;
 	    phase: string;
 	    summoner?: lcu.SummonerInfo;
+	    statusMessage: string;
+	    lobbyMembers: number;
+	    lobbyReady: boolean;
+	    targetMembers: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ServiceStatus(source);
@@ -435,6 +693,10 @@ export namespace service {
 	        this.port = source["port"];
 	        this.phase = source["phase"];
 	        this.summoner = this.convertValues(source["summoner"], lcu.SummonerInfo);
+	        this.statusMessage = source["statusMessage"];
+	        this.lobbyMembers = source["lobbyMembers"];
+	        this.lobbyReady = source["lobbyReady"];
+	        this.targetMembers = source["targetMembers"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -454,6 +716,39 @@ export namespace service {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace sysmon {
+	
+	export class SystemHealth {
+	    cpuPercent: number;
+	    memUsedGb: number;
+	    memTotalGb: number;
+	    memPercent: number;
+	    pingMs: number;
+	    jitterMs: number;
+	    networkStatus: string;
+	    probeTarget: string;
+	    checkedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SystemHealth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cpuPercent = source["cpuPercent"];
+	        this.memUsedGb = source["memUsedGb"];
+	        this.memTotalGb = source["memTotalGb"];
+	        this.memPercent = source["memPercent"];
+	        this.pingMs = source["pingMs"];
+	        this.jitterMs = source["jitterMs"];
+	        this.networkStatus = source["networkStatus"];
+	        this.probeTarget = source["probeTarget"];
+	        this.checkedAt = source["checkedAt"];
+	    }
 	}
 
 }
