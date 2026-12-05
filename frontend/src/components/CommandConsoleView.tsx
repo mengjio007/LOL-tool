@@ -10,6 +10,7 @@ import { WailsBridge, defaultAramBenchConfig } from '../services/wailsBridge';
 import type { Language } from '../i18n/translations';
 import { playChatNotificationSound, playGameEventSound } from '../utils/soundEngine';
 import { ArticleReaderModal } from './ArticleReaderModal';
+import { FireworksEasterEgg } from './FireworksEasterEgg';
 
 interface CommandConsoleViewProps {
   lang: Language;
@@ -88,6 +89,7 @@ export function CommandConsoleView({
   const [isRunning, setIsRunning] = useState(false);
   const [activeArticle, setActiveArticle] = useState<ArticleDetail | null>(null);
   const [isRefreshingArticle, setIsRefreshingArticle] = useState(false);
+  const [showFireworks, setShowFireworks] = useState(false);
 
   const nextIdRef = useRef(2);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -529,6 +531,19 @@ export function CommandConsoleView({
           break;
         }
 
+        // Secret undocumented Easter Egg commands (intentionally hidden from help & autocomplete)
+        case 'fireworks':
+        case 'yanhua':
+        case 'lihua':
+        case '烟花':
+        case '礼花':
+        case 'ggwp':
+        case 'pentakill': {
+          setShowFireworks(true);
+          append('ok', isEn ? '✨ Secret fireworks launched! Click anywhere to fire more.' : '✨ 隐藏礼花已升空！点击夜空任意位置可继续放烟花~');
+          break;
+        }
+
         default: {
           append('err', isEn ? `Unknown command: "${cmd}". Type "help" for a list of commands.` : `未知命令："${cmd}"，输入 "help" 查看全部可用指令`);
         }
@@ -717,6 +732,12 @@ export function CommandConsoleView({
               }
             : undefined
         }
+      />
+      {/* Secret Easter Egg Fireworks Canvas */}
+      <FireworksEasterEgg
+        isOpen={showFireworks}
+        lang={lang}
+        onClose={() => setShowFireworks(false)}
       />
     </div>
   );
