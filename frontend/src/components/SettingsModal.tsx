@@ -24,14 +24,16 @@ import {
   Award,
   Palette,
   Type,
+  Terminal,
 } from 'lucide-react';
-import type { Config, UpdateInfo, AlgorithmConfig } from '../services/wailsBridge';
+import type { Config, UpdateInfo, AlgorithmConfig, ServiceStatus } from '../services/wailsBridge';
 import { WailsBridge, defaultAlgorithmConfig } from '../services/wailsBridge';
 import type { translations, Language } from '../i18n/translations';
 import { AlgorithmGuideView } from './AlgorithmGuideView';
+import { CommandConsoleView } from './CommandConsoleView';
 import appLogo from '../assets/appicon.png';
 
-export type SettingsTab = 'algoConfig' | 'appearance' | 'updates' | 'algorithm' | 'changelog' | 'contact';
+export type SettingsTab = 'algoConfig' | 'appearance' | 'console' | 'updates' | 'algorithm' | 'changelog' | 'contact';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -41,7 +43,10 @@ interface SettingsModalProps {
   lang?: Language;
   appVersion?: string;
   config: Config;
+  status: ServiceStatus;
   onUpdateConfig: (newCfg: Partial<Config>) => void;
+  onChangeLang: (lang: Language) => void;
+  onSimulateDeath: (sec: number) => void;
   updateInfo: UpdateInfo | null;
   isCheckingUpdate: boolean;
   isUpdating: boolean;
@@ -58,7 +63,10 @@ export function SettingsModal({
   lang = 'zh',
   appVersion = 'v2.1.0',
   config,
+  status,
   onUpdateConfig,
+  onChangeLang,
+  onSimulateDeath,
   updateInfo,
   isCheckingUpdate,
   isUpdating,
@@ -276,6 +284,19 @@ export function SettingsModal({
             <span>{t.settingsTabAlgorithm}</span>
           </button>
 
+          {/* Tab: Internal Command Console */}
+          <button
+            onClick={() => setActiveTab('console')}
+            className={`flex items-center gap-1.5 py-2.5 px-3 border-b-2 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'console'
+                ? 'border-emerald-400 text-emerald-300 font-bold'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{lang === 'en' ? 'Console' : '控制台'}</span>
+          </button>
+
           {/* Tab: Changelog */}
           <button
             onClick={() => setActiveTab('changelog')}
@@ -286,7 +307,7 @@ export function SettingsModal({
             }`}
           >
             <History className="w-3.5 h-3.5 text-amber-400" />
-            <span>更新日志</span>
+            <span>{lang === 'en' ? 'Changelog' : '更新日志'}</span>
           </button>
 
           {/* Tab: Contact */}
@@ -299,7 +320,7 @@ export function SettingsModal({
             }`}
           >
             <Mail className="w-3.5 h-3.5 text-indigo-400" />
-            <span>关于与联系</span>
+            <span>{lang === 'en' ? 'About' : '关于与联系'}</span>
           </button>
         </div>
 
@@ -1084,6 +1105,20 @@ export function SettingsModal({
                 </ul>
               </div>
             </div>
+          )}
+
+          {/* TAB: Internal Command Console */}
+          {activeTab === 'console' && (
+            <CommandConsoleView
+              lang={lang}
+              appVersion={appVersion}
+              config={config}
+              status={status}
+              onUpdateConfig={onUpdateConfig}
+              onChangeLang={onChangeLang}
+              onCheckUpdate={onCheckUpdate}
+              onSimulateDeath={onSimulateDeath}
+            />
           )}
 
           {/* TAB 6: Contact & About */}

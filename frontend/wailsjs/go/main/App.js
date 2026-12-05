@@ -82,6 +82,10 @@ export function GetRandomVideoURL(arg1) {
   return window['go']['main']['App']['GetRandomVideoURL'](arg1);
 }
 
+export function GetRemoteArticle(arg1, arg2) {
+  return window['go']['main']['App']['GetRemoteArticle'](arg1, arg2);
+}
+
 export function GetStatus() {
   return window['go']['main']['App']['GetStatus']();
 }
@@ -112,6 +116,10 @@ export function InviteFriendToLobby(arg1) {
 
 export function IsWindowMaximized() {
   return window['go']['main']['App']['IsWindowMaximized']();
+}
+
+export function ListRemoteArticles(arg1) {
+  return window['go']['main']['App']['ListRemoteArticles'](arg1);
 }
 
 export function MinimizeWindow() {

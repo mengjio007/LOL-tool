@@ -6,6 +6,7 @@ import {config} from '../models';
 import {lcu} from '../models';
 import {service} from '../models';
 import {db} from '../models';
+import {articles} from '../models';
 import {sysmon} from '../models';
 
 export function AcceptMatch():Promise<void>;
@@ -48,6 +49,8 @@ export function GetPlayerNotes():Promise<Array<db.PlayerNote>>;
 
 export function GetRandomVideoURL(arg1:string):Promise<string>;
 
+export function GetRemoteArticle(arg1:string,arg2:boolean):Promise<articles.ArticleDetail>;
+
 export function GetStatus():Promise<service.ServiceStatus>;
 
 export function GetSystemHealth():Promise<sysmon.SystemHealth>;
@@ -63,6 +66,8 @@ export function HideWindow():Promise<void>;
 export function InviteFriendToLobby(arg1:number):Promise<void>;
 
 export function IsWindowMaximized():Promise<boolean>;
+
+export function ListRemoteArticles(arg1:boolean):Promise<Array<articles.ArticleMeta>>;
 
 export function MinimizeWindow():Promise<void>;
 

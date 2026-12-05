@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 	"lol/internal/analysis"
+	"lol/internal/articles"
 	"lol/internal/config"
 	"lol/internal/db"
 	"lol/internal/lcu"
@@ -299,6 +300,14 @@ func (a *App) InviteFriendToLobby(summonerID int64) error {
 		return fmt.Errorf("服务未初始化")
 	}
 	return a.manager.InviteFriendToLobby(summonerID)
+}
+
+func (a *App) ListRemoteArticles(forceRefresh bool) ([]articles.ArticleMeta, error) {
+	return articles.ListArticles(forceRefresh)
+}
+
+func (a *App) GetRemoteArticle(idOrNum string, forceRefresh bool) (*articles.ArticleDetail, error) {
+	return articles.GetArticle(idOrNum, forceRefresh)
 }
 
 func (a *App) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, error) {

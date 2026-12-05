@@ -2854,7 +2854,23 @@ export default function App() {
         lang={lang}
         appVersion={appVersion}
         config={config}
+        status={status}
         onUpdateConfig={updateConfig}
+        onChangeLang={(nextLang) => {
+          setLang(nextLang);
+          localStorage.setItem('lol_helper_lang', nextLang);
+        }}
+        onSimulateDeath={(sec) => {
+          const testInfo: DeathInfo = {
+            isDead: true,
+            respawnTimer: sec,
+            championName: 'Aatrox',
+            summonerName: lang === 'en' ? 'Test Player' : '测试玩家',
+            isTest: true,
+          };
+          setDeathInfo(testInfo);
+          WailsBridge.triggerTestDeath(sec);
+        }}
         updateInfo={updateInfo}
         isCheckingUpdate={isCheckingUpdate}
         isUpdating={isUpdating}

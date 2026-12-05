@@ -117,6 +117,21 @@ export interface ChatMessage {
   isSelf: boolean;
 }
 
+export interface ArticleMeta {
+  id: string;
+  title: string;
+  summary: string;
+  tag: string;
+  date: string;
+  author: string;
+  file: string;
+}
+
+export interface ArticleDetail {
+  meta: ArticleMeta;
+  content: string;
+}
+
 export interface TodayStats {
   date: string;
   games: number;
@@ -378,6 +393,8 @@ declare global {
           GetFriendMessages: (friendPid: string) => Promise<ChatMessage[]>;
           SendFriendMessage: (friendPid: string, body: string) => Promise<ChatMessage>;
           InviteFriendToLobby: (summonerId: number) => Promise<void>;
+          ListRemoteArticles: (forceRefresh: boolean) => Promise<ArticleMeta[]>;
+          GetRemoteArticle: (idOrNum: string, forceRefresh: boolean) => Promise<ArticleDetail>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -738,6 +755,20 @@ export const WailsBridge = {
 
   onFriendsChanged(callback: () => void): () => void {
     return subscribeWailsEvent('chat:friends_changed', callback);
+  },
+
+  async listRemoteArticles(forceRefresh = false): Promise<ArticleMeta[]> {
+    if (window.go?.main?.App?.ListRemoteArticles) {
+      return (await window.go.main.App.ListRemoteArticles(forceRefresh)) || [];
+    }
+    return [];
+  },
+
+  async getRemoteArticle(idOrNum: string, forceRefresh = false): Promise<ArticleDetail | null> {
+    if (window.go?.main?.App?.GetRemoteArticle) {
+      return await window.go.main.App.GetRemoteArticle(idOrNum, forceRefresh);
+    }
+    return null;
   },
 
   async searchPlayerAnalysis(query: string): Promise<PlayerAnalysis | null> {
