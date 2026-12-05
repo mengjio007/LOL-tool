@@ -58,6 +58,8 @@ import {
   Moon,
   Power,
   Mic,
+  GripVertical,
+  ArrowUpToLine,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -143,6 +145,8 @@ export default function App() {
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null);
   const [championOptions, setChampionOptions] = useState<ChampionOption[]>([]);
   const [aramSearch, setAramSearch] = useState('');
+  const [dragAramIdx, setDragAramIdx] = useState<number | null>(null);
+  const [dragOverAramIdx, setDragOverAramIdx] = useState<number | null>(null);
   const [isExportingCard, setIsExportingCard] = useState(false);
   const [sysHealth, setSysHealth] = useState<SystemHealth | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
@@ -1574,29 +1578,109 @@ export default function App() {
                 {config.aramBench?.enabled && (
                   <div className="apple-group-row space-y-2.5">
                     {(config.aramBench.favoriteChampions || []).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {config.aramBench.favoriteChampions.map((cid, idx) => {
-                          const found = championOptions.find((c) => c.id === cid);
-                          return (
-                            <button
-                              key={cid}
-                              onClick={() =>
-                                updateConfig({
-                                  aramBench: {
-                                    ...(config.aramBench || defaultAramBenchConfig),
-                                    favoriteChampions: (config.aramBench?.favoriteChampions || []).filter((id) => id !== cid),
-                                  },
-                                })
-                              }
-                              className="px-2.5 py-1 rounded-lg bg-[var(--theme-primary)]/18 border border-[var(--theme-primary)]/40 text-[11px] font-medium text-white flex items-center gap-1.5 cursor-pointer hover:bg-rose-500/20 hover:border-rose-400/40 transition-colors"
-                              title={lang === 'en' ? 'Click to remove' : '点击移除'}
-                            >
-                              <span className="text-[10px] font-mono opacity-75">#{idx + 1}</span>
-                              <span>{found ? found.name : `#${cid}`}</span>
-                              <X className="w-3 h-3 opacity-70" />
-                            </button>
-                          );
-                        })}
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap gap-1.5">
+                          {config.aramBench.favoriteChampions.map((cid, idx) => {
+                            const found = championOptions.find((c) => c.id === cid);
+                            const isDragging = dragAramIdx === idx;
+                            const isDropTarget = dragOverAramIdx === idx && dragAramIdx !== null && dragAramIdx !== idx;
+                            return (
+                              <div
+                                key={cid}
+                                draggable
+                                onDragStart={(e) => {
+                                  setDragAramIdx(idx);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  e.dataTransfer.setData('text/plain', String(idx));
+                                }}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  if (dragOverAramIdx !== idx) setDragOverAramIdx(idx);
+                                }}
+                                onDragLeave={() => {
+                                  if (dragOverAramIdx === idx) setDragOverAramIdx(null);
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  if (dragAramIdx !== null && dragAramIdx !== idx) {
+                                    const next = [...(config.aramBench?.favoriteChampions || [])];
+                                    const [moved] = next.splice(dragAramIdx, 1);
+                                    next.splice(idx, 0, moved);
+                                    updateConfig({
+                                      aramBench: {
+                                        ...(config.aramBench || defaultAramBenchConfig),
+                                        favoriteChampions: next,
+                                      },
+                                    });
+                                  }
+                                  setDragAramIdx(null);
+                                  setDragOverAramIdx(null);
+                                }}
+                                onDragEnd={() => {
+                                  setDragAramIdx(null);
+                                  setDragOverAramIdx(null);
+                                }}
+                                className={`px-2 py-1 rounded-lg bg-[var(--theme-primary)]/18 border text-[11px] font-medium text-white flex items-center gap-1 cursor-grab active:cursor-grabbing select-none transition-all ${
+                                  isDragging
+                                    ? 'opacity-45 scale-95 border-[var(--theme-primary)]'
+                                    : isDropTarget
+                                    ? 'border-amber-400 ring-2 ring-amber-400/50 scale-[1.03]'
+                                    : 'border-[var(--theme-primary)]/40 hover:border-[var(--theme-primary)]/70'
+                                }`}
+                                title={lang === 'en' ? 'Drag to reorder priority' : '按住拖动可调整优先级顺序'}
+                              >
+                                <GripVertical className="w-3 h-3 opacity-50 shrink-0" />
+                                <span className={`text-[10px] font-mono ${idx === 0 ? 'text-amber-300 font-bold' : 'opacity-75'}`}>
+                                  #{idx + 1}
+                                </span>
+                                <span>{found ? found.name : `#${cid}`}</span>
+                                {idx > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const next = [...(config.aramBench?.favoriteChampions || [])];
+                                      const [moved] = next.splice(idx, 1);
+                                      next.unshift(moved);
+                                      updateConfig({
+                                        aramBench: {
+                                          ...(config.aramBench || defaultAramBenchConfig),
+                                          favoriteChampions: next,
+                                        },
+                                      });
+                                    }}
+                                    title={lang === 'en' ? 'Move to #1 (Highest Priority)' : '一键置顶到 #1 最高优先级'}
+                                    className="p-0.5 rounded hover:bg-amber-400/20 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
+                                  >
+                                    <ArrowUpToLine className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateConfig({
+                                      aramBench: {
+                                        ...(config.aramBench || defaultAramBenchConfig),
+                                        favoriteChampions: (config.aramBench?.favoriteChampions || []).filter((id) => id !== cid),
+                                      },
+                                    });
+                                  }}
+                                  title={lang === 'en' ? 'Remove' : '移除'}
+                                  className="p-0.5 rounded hover:bg-rose-500/25 text-slate-300 hover:text-rose-300 transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {lang === 'en'
+                            ? 'Tip: Drag chips to reorder priority, or click ↑ to move any hero straight to #1.'
+                            : '提示：按住英雄胶囊可左右拖动排序，点 ↑ 按钮可直接一键置顶到 #1。'}
+                        </div>
                       </div>
                     )}
 
