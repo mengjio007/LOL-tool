@@ -192,6 +192,10 @@ export class VoiceChangerEngine {
   private robotGain: GainNode | null = null;
   private robotOsc: OscillatorNode | null = null;
   private robotDepth: GainNode | null = null;
+  private reverbConvolver: ConvolverNode | null = null;
+  private reverbDry: GainNode | null = null;
+  private reverbWet: GainNode | null = null;
+  private reverbSum: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -206,6 +210,11 @@ export class VoiceChangerEngine {
   private currentPreset: VoicePreset = VOICE_PRESETS[1]; // default natural female
   private semitonesOverride: number | null = null;
   private formantOverride: number | null = null;
+  private highpassOverride: number | null = null;
+  private lowGainOverride: number | null = null;
+  private midGainOverride: number | null = null;
+  private highGainOverride: number | null = null;
+  private reverbMix = 0.12; // subtle 12% room ambience makes shifted vocals sound much more natural
   private volume = 0.95;
   private outputDeviceId = '';
 
@@ -275,6 +284,24 @@ export class VoiceChangerEngine {
     this.robotDepth.connect(this.robotGain.gain);
     this.robotOsc.start();
 
+    // Synthesized smooth room reverb impulse response (no external asset files)
+    const irLen = Math.floor(ctx.sampleRate * 0.75);
+    const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = irBuf.getChannelData(ch);
+      for (let i = 0; i < irLen; i++) {
+        const decay = Math.pow(1 - i / irLen, 3.2);
+        data[i] = (Math.random() * 2 - 1) * decay * 0.45;
+      }
+    }
+    this.reverbConvolver = ctx.createConvolver();
+    this.reverbConvolver.buffer = irBuf;
+    this.reverbDry = ctx.createGain();
+    this.reverbDry.gain.value = 1 - this.reverbMix * 0.5;
+    this.reverbWet = ctx.createGain();
+    this.reverbWet.gain.value = this.reverbMix;
+    this.reverbSum = ctx.createGain();
+
     // Gentle broadcast vocal compressor for smooth loudness
     this.compressor = ctx.createDynamicsCompressor();
     this.compressor.threshold.value = -20;
@@ -299,7 +326,15 @@ export class VoiceChangerEngine {
     this.midPeak.connect(this.highShelf);
     this.highShelf.connect(this.radioBandpass);
     this.radioBandpass.connect(this.robotGain);
-    this.robotGain.connect(this.compressor);
+
+    // Parallel Dry/Wet Room Reverb
+    this.robotGain.connect(this.reverbDry);
+    this.robotGain.connect(this.reverbConvolver);
+    this.reverbConvolver.connect(this.reverbWet);
+    this.reverbDry.connect(this.reverbSum);
+    this.reverbWet.connect(this.reverbSum);
+
+    this.reverbSum.connect(this.compressor);
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
     this.analyser.connect(this.destNode);
@@ -317,6 +352,10 @@ export class VoiceChangerEngine {
     this.currentPreset = preset;
     this.semitonesOverride = null;
     this.formantOverride = null;
+    this.highpassOverride = null;
+    this.lowGainOverride = null;
+    this.midGainOverride = null;
+    this.highGainOverride = null;
     this.applyDSPParams();
   }
 
@@ -327,6 +366,23 @@ export class VoiceChangerEngine {
 
   setFormantSemitones(formant: number) {
     this.formantOverride = Math.max(-8, Math.min(8, formant));
+    this.applyDSPParams();
+  }
+
+  setHighpassHz(hz: number) {
+    this.highpassOverride = Math.max(50, Math.min(350, hz));
+    this.applyDSPParams();
+  }
+
+  setEqGains(low: number, mid: number, high: number) {
+    this.lowGainOverride = Math.max(-12, Math.min(12, low));
+    this.midGainOverride = Math.max(-12, Math.min(12, mid));
+    this.highGainOverride = Math.max(-12, Math.min(12, high));
+    this.applyDSPParams();
+  }
+
+  setReverbMix(mix: number) {
+    this.reverbMix = Math.max(0, Math.min(0.6, mix));
     this.applyDSPParams();
   }
 
@@ -367,11 +423,13 @@ export class VoiceChangerEngine {
       });
     }
 
-    this.highpass?.frequency.setTargetAtTime(p.highpassHz, now, 0.02);
-    this.lowShelf?.gain.setTargetAtTime(p.lowGain, now, 0.02);
+    this.highpass?.frequency.setTargetAtTime(this.highpassOverride ?? p.highpassHz, now, 0.02);
+    this.lowShelf?.gain.setTargetAtTime(this.lowGainOverride ?? p.lowGain, now, 0.02);
     this.midPeak?.frequency.setTargetAtTime(p.midFreq, now, 0.02);
-    this.midPeak?.gain.setTargetAtTime(p.midGain, now, 0.02);
-    this.highShelf?.gain.setTargetAtTime(p.highGain, now, 0.02);
+    this.midPeak?.gain.setTargetAtTime(this.midGainOverride ?? p.midGain, now, 0.02);
+    this.highShelf?.gain.setTargetAtTime(this.highGainOverride ?? p.highGain, now, 0.02);
+    this.reverbDry?.gain.setTargetAtTime(1 - this.reverbMix * 0.45, now, 0.02);
+    this.reverbWet?.gain.setTargetAtTime(this.reverbMix, now, 0.02);
 
     if (this.radioBandpass) {
       if (p.radioMode) {
@@ -504,13 +562,14 @@ export class VoiceChangerEngine {
     return this.recordedBuffer !== null;
   }
 
-  async playRecordedSample(onEnded?: () => void): Promise<void> {
+  async playRecordedSample(onEnded?: () => void, loop = false): Promise<void> {
     if (!this.recordedBuffer) return;
     const ctx = await this.ensureContext();
     this.stopRecordedSample();
 
     const src = ctx.createBufferSource();
     src.buffer = this.recordedBuffer;
+    src.loop = loop;
     if (this.inputBus) {
       src.connect(this.inputBus);
     }

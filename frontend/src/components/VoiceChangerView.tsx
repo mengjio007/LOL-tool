@@ -34,6 +34,12 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [selectedId, setSelectedId] = useState<VoicePresetId>('female');
   const [semitones, setSemitones] = useState<number>(6.5);
   const [formant, setFormant] = useState<number>(3.6);
+  const [highpassHz, setHighpassHz] = useState<number>(135);
+  const [lowGain, setLowGain] = useState<number>(-3);
+  const [midGain, setMidGain] = useState<number>(1);
+  const [highGain, setHighGain] = useState<number>(2);
+  const [reverbPct, setReverbPct] = useState<number>(12);
+  const [loopSample, setLoopSample] = useState<boolean>(true);
   const [volume, setVolume] = useState<number>(95);
   const [isLive, setIsLive] = useState(false);
   const [monitorOn, setMonitorOn] = useState(true);
@@ -108,6 +114,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     setSelectedId(preset.id);
     setSemitones(preset.semitones);
     setFormant(preset.formantSemitones);
+    setHighpassHz(preset.highpassHz);
+    setLowGain(preset.lowGain);
+    setMidGain(preset.midGain);
+    setHighGain(preset.highGain);
     const eng = getEngine();
     eng.setPreset(preset);
   };
@@ -120,6 +130,23 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const handleFormantChange = (val: number) => {
     setFormant(val);
     getEngine().setFormantSemitones(val);
+  };
+
+  const handleHighpassChange = (val: number) => {
+    setHighpassHz(val);
+    getEngine().setHighpassHz(val);
+  };
+
+  const handleEqChange = (low: number, mid: number, high: number) => {
+    setLowGain(low);
+    setMidGain(mid);
+    setHighGain(high);
+    getEngine().setEqGains(low, mid, high);
+  };
+
+  const handleReverbChange = (pct: number) => {
+    setReverbPct(pct);
+    getEngine().setReverbMix(pct / 100);
   };
 
   const handleVolumeChange = (val: number) => {
@@ -141,6 +168,9 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       eng.setPreset(preset);
       eng.setSemitones(semitones);
       eng.setFormantSemitones(formant);
+      eng.setHighpassHz(highpassHz);
+      eng.setEqGains(lowGain, midGain, highGain);
+      eng.setReverbMix(reverbPct / 100);
       eng.setVolume(volume / 100);
       if (selectedOutput) {
         await eng.setOutputDevice(selectedOutput);
@@ -227,12 +257,15 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     eng.setPreset(preset);
     eng.setSemitones(semitones);
     eng.setFormantSemitones(formant);
+    eng.setHighpassHz(highpassHz);
+    eng.setEqGains(lowGain, midGain, highGain);
+    eng.setReverbMix(reverbPct / 100);
     eng.setVolume(volume / 100);
     if (selectedOutput) {
       await eng.setOutputDevice(selectedOutput);
     }
     setIsPlayingSample(true);
-    await eng.playRecordedSample(() => setIsPlayingSample(false));
+    await eng.playRecordedSample(() => setIsPlayingSample(false), loopSample);
   };
 
   const activePreset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
@@ -355,6 +388,19 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   ? 'Record 6s Test'
                   : '录制试音 (6秒)'}
               </span>
+            </button>
+
+            <button
+              onClick={() => setLoopSample((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                loopSample
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                  : 'bg-white/[0.04] border-[var(--theme-border)] text-slate-400 hover:text-white'
+              }`}
+              title={isEn ? 'Loop playback while tuning sliders' : '循环播放试音，方便边听边实时微调下方旋钮'}
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{isEn ? 'Loop' : '循环调音'}</span>
             </button>
 
             <button
@@ -484,6 +530,117 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             <span>-8 st ({isEn ? 'Thicker / Masculine' : '厚重 / 大叔'})</span>
             <span>0 st ({isEn ? 'Preserve Own' : '保留原声道'})</span>
             <span>+8 st ({isEn ? 'Lighter / Feminine' : '轻盈 / 女生'})</span>
+          </div>
+        </div>
+
+        {/* Low-Cut & Room Reverb Row */}
+        <div className="apple-group-row grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-200 font-medium">
+                {isEn ? 'Chest Low-Cut (High-Pass)' : '胸腔低频切除 (Low-Cut)'}
+              </span>
+              <span className="font-mono text-sky-400 font-semibold">{highpassHz} Hz</span>
+            </div>
+            <input
+              type="range"
+              min={50}
+              max={280}
+              step={5}
+              value={highpassHz}
+              onChange={(e) => handleHighpassChange(parseInt(e.target.value, 10))}
+              className="w-full accent-sky-400 cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] text-slate-500">
+              <span>50Hz ({isEn ? 'Full Bass' : '保留低音'})</span>
+              <span>280Hz ({isEn ? 'Thin / Bright' : '去男声浑厚'})</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-200 font-medium">
+                {isEn ? 'Room Reverb (Natural Blend)' : '空间混响 (自然融合感)'}
+              </span>
+              <span className="font-mono text-purple-400 font-semibold">{reverbPct}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={60}
+              step={2}
+              value={reverbPct}
+              onChange={(e) => handleReverbChange(parseInt(e.target.value, 10))}
+              className="w-full accent-purple-400 cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] text-slate-500">
+              <span>0% ({isEn ? 'Dry' : '纯干声'})</span>
+              <span>15% ({isEn ? 'Studio' : '自然推荐'})</span>
+              <span>60% ({isEn ? 'Hall' : '大厅'})</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-Band Graphic Vocal EQ (Bass / Mid / Treble) */}
+        <div className="apple-group-row space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-200">
+              {isEn ? '3-Band Vocal Equalizer (EQ)' : '三段人声均衡器 (Bass / Mid / Treble)'}
+            </span>
+            <button
+              onClick={() => handleSelectPreset(activePreset)}
+              className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{isEn ? 'Reset All' : '还原当前预设'}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-400">{isEn ? 'Bass' : '低音'}</span>
+                <span className="font-mono text-slate-200">{lowGain > 0 ? `+${lowGain}` : lowGain}dB</span>
+              </div>
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={0.5}
+                value={lowGain}
+                onChange={(e) => handleEqChange(parseFloat(e.target.value), midGain, highGain)}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-400">{isEn ? 'Mid' : '人声中频'}</span>
+                <span className="font-mono text-slate-200">{midGain > 0 ? `+${midGain}` : midGain}dB</span>
+              </div>
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={0.5}
+                value={midGain}
+                onChange={(e) => handleEqChange(lowGain, parseFloat(e.target.value), highGain)}
+                className="w-full accent-emerald-400 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px]">
+                <span className="text-slate-400">{isEn ? 'Treble' : '高音气声'}</span>
+                <span className="font-mono text-slate-200">{highGain > 0 ? `+${highGain}` : highGain}dB</span>
+              </div>
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={0.5}
+                value={highGain}
+                onChange={(e) => handleEqChange(lowGain, midGain, parseFloat(e.target.value))}
+                className="w-full accent-sky-400 cursor-pointer"
+              />
+            </div>
           </div>
         </div>
 
