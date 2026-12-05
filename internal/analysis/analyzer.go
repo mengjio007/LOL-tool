@@ -1842,30 +1842,52 @@ var DefaultAramChampions = []ChampionOption{
 	{ID: 266, Name: "亚托克斯 (Aatrox)"},
 }
 
+type rawChampionSummary struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+}
+
+// filterPlayableChampions keeps only real playable Summoner's Rift / ARAM champions,
+// excluding PVE/Swarm/DoomBot variants (ID >= 1000 or alias containing "_") and deduplicating by ID and name.
+func filterPlayableChampions(raw []rawChampionSummary) []ChampionOption {
+	sort.Slice(raw, func(i, j int) bool { return raw[i].ID < raw[j].ID })
+	opts := make([]ChampionOption, 0, len(raw))
+	seenID := make(map[int]bool, len(raw))
+	seenName := make(map[string]bool, len(raw))
+	for _, c := range raw {
+		if c.ID <= 0 || c.ID >= 1000 {
+			continue
+		}
+		if strings.Contains(c.Alias, "_") {
+			continue
+		}
+		nameKey := strings.ToLower(strings.TrimSpace(c.Name))
+		if nameKey == "" || seenID[c.ID] || seenName[nameKey] {
+			continue
+		}
+		seenID[c.ID] = true
+		seenName[nameKey] = true
+		label := c.Name
+		if c.Alias != "" && c.Alias != c.Name {
+			label = fmt.Sprintf("%s (%s)", c.Name, c.Alias)
+		}
+		opts = append(opts, ChampionOption{ID: c.ID, Name: label})
+	}
+	return opts
+}
+
 // GetChampionOptions returns full champion list from LCU if connected, or curated defaults
 func (a *Analyzer) GetChampionOptions() []ChampionOption {
 	if a != nil && a.client != nil {
 		status, body, err := a.client.Request(http.MethodGet, "/lol-game-data/assets/v1/champion-summary.json", nil)
 		if err == nil && status == http.StatusOK {
-			var raw []struct {
-				ID    int    `json:"id"`
-				Name  string `json:"name"`
-				Alias string `json:"alias"`
-			}
+			var raw []rawChampionSummary
 			if json.Unmarshal(body, &raw) == nil && len(raw) > 10 {
-				opts := make([]ChampionOption, 0, len(raw))
-				for _, c := range raw {
-					if c.ID <= 0 {
-						continue
-					}
-					label := c.Name
-					if c.Alias != "" && c.Alias != c.Name {
-						label = fmt.Sprintf("%s (%s)", c.Name, c.Alias)
-					}
-					opts = append(opts, ChampionOption{ID: c.ID, Name: label})
+				opts := filterPlayableChampions(raw)
+				if len(opts) > 10 {
+					return opts
 				}
-				sort.Slice(opts, func(i, j int) bool { return opts[i].ID < opts[j].ID })
-				return opts
 			}
 		}
 	}

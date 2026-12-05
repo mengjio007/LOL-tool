@@ -114,3 +114,22 @@ func TestComputeTodayStatsAndTiltWarning(t *testing.T) {
 		t.Fatalf("expected -3 loss streak with TiltWarning=true, got %+v", st)
 	}
 }
+
+func TestFilterPlayableChampions(t *testing.T) {
+	raw := []rawChampionSummary{
+		{ID: -1, Name: "None", Alias: "None"},
+		{ID: 222, Name: "金克丝", Alias: "Jinx"},
+		{ID: 3151, Name: "金克丝", Alias: "Strawberry_Jinx"},
+		{ID: 157, Name: "亚索", Alias: "Yasuo"},
+		{ID: 60157, Name: "亚索", Alias: "Ruby_Yasuo"},
+		{ID: 222, Name: "金克丝", Alias: "Jinx"},
+		{ID: 81, Name: "伊泽瑞尔", Alias: "Ezreal"},
+	}
+	got := filterPlayableChampions(raw)
+	if len(got) != 3 {
+		t.Fatalf("expected 3 unique playable champions, got %d: %+v", len(got), got)
+	}
+	if got[0].ID != 81 || got[1].ID != 157 || got[2].ID != 222 {
+		t.Fatalf("unexpected filtered order/ids: %+v", got)
+	}
+}
