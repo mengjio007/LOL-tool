@@ -132,6 +132,12 @@ export interface ArticleDetail {
   content: string;
 }
 
+export interface SoundboardClip {
+  name: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
 export interface TodayStats {
   date: string;
   games: number;
@@ -395,6 +401,10 @@ declare global {
           InviteFriendToLobby: (summonerId: number) => Promise<void>;
           ListRemoteArticles: (forceRefresh: boolean) => Promise<ArticleMeta[]>;
           GetRemoteArticle: (idOrNum: string, forceRefresh: boolean) => Promise<ArticleDetail>;
+          ListSoundboardClips: () => Promise<SoundboardClip[]>;
+          ImportSoundboardClips: () => Promise<SoundboardClip[]>;
+          ReadSoundboardClipDataURL: (fileName: string) => Promise<string>;
+          DeleteSoundboardClip: (fileName: string) => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -769,6 +779,33 @@ export const WailsBridge = {
       return await window.go.main.App.GetRemoteArticle(idOrNum, forceRefresh);
     }
     return null;
+  },
+
+  async listSoundboardClips(): Promise<SoundboardClip[]> {
+    if (window.go?.main?.App?.ListSoundboardClips) {
+      return (await window.go.main.App.ListSoundboardClips()) || [];
+    }
+    return [];
+  },
+
+  async importSoundboardClips(): Promise<SoundboardClip[]> {
+    if (window.go?.main?.App?.ImportSoundboardClips) {
+      return (await window.go.main.App.ImportSoundboardClips()) || [];
+    }
+    return [];
+  },
+
+  async readSoundboardClipDataURL(fileName: string): Promise<string> {
+    if (window.go?.main?.App?.ReadSoundboardClipDataURL) {
+      return await window.go.main.App.ReadSoundboardClipDataURL(fileName);
+    }
+    return '';
+  },
+
+  async deleteSoundboardClip(fileName: string): Promise<void> {
+    if (window.go?.main?.App?.DeleteSoundboardClip) {
+      await window.go.main.App.DeleteSoundboardClip(fileName);
+    }
   },
 
   async searchPlayerAnalysis(query: string): Promise<PlayerAnalysis | null> {

@@ -202,8 +202,10 @@ export class VoiceChangerEngine {
   private destNode: MediaStreamAudioDestinationNode | null = null;
   private audioEl: HTMLAudioElement | null = null;
 
-  // Playback test clip state
+  // Playback test clip & soundboard state
   private activeClipSource: AudioBufferSourceNode | null = null;
+  private activeSoundboardSource: AudioBufferSourceNode | null = null;
+  private soundboardCache = new Map<string, AudioBuffer>();
   private recordedBuffer: AudioBuffer | null = null;
 
   // Current parameters
@@ -602,6 +604,134 @@ export class VoiceChangerEngine {
     }
   }
 
+  stopSoundboard() {
+    if (this.activeSoundboardSource) {
+      try {
+        this.activeSoundboardSource.stop();
+        this.activeSoundboardSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.activeSoundboardSource = null;
+    }
+  }
+
+  async playSoundboardClip(
+    cacheKey: string,
+    dataUrl: string,
+    applyVoiceFx = false,
+    onEnded?: () => void
+  ): Promise<void> {
+    const ctx = await this.ensureContext();
+    this.stopSoundboard();
+
+    let buf = this.soundboardCache.get(cacheKey);
+    if (!buf) {
+      const resp = await fetch(dataUrl);
+      const arr = await resp.arrayBuffer();
+      buf = await ctx.decodeAudioData(arr);
+      this.soundboardCache.set(cacheKey, buf);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    if (applyVoiceFx && this.inputBus) {
+      src.connect(this.inputBus);
+    } else if (this.masterGain) {
+      src.connect(this.masterGain);
+    }
+
+    if (this.audioEl) {
+      this.audioEl.muted = false;
+      if (this.outputDeviceId) {
+        await this.setOutputDevice(this.outputDeviceId);
+      }
+      await this.audioEl.play().catch(() => {});
+    }
+
+    src.onended = () => {
+      if (this.activeSoundboardSource === src) {
+        this.activeSoundboardSource = null;
+      }
+      onEnded?.();
+    };
+    this.activeSoundboardSource = src;
+    src.start(0);
+  }
+
+  // Built-in zero-copyright meme SFX routed through the same output bus (hearable by teammates via VB-Cable!)
+  async playBuiltInMeme(kind: 'question' | 'airhorn' | 'sad' | 'alert' | 'cheer' | 'bonk'): Promise<void> {
+    const ctx = await this.ensureContext();
+    if (!this.masterGain) return;
+    if (this.audioEl) {
+      this.audioEl.muted = false;
+      if (this.outputDeviceId) {
+        await this.setOutputDevice(this.outputDeviceId);
+      }
+      await this.audioEl.play().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+    const tone = (
+      freqStart: number,
+      freqEnd: number,
+      offset: number,
+      dur: number,
+      type: OscillatorType,
+      vol = 0.28
+    ) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now + offset);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + offset + dur);
+      }
+      g.gain.setValueAtTime(0.001, now + offset);
+      g.gain.exponentialRampToValueAtTime(vol, now + offset + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+      osc.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.02);
+    };
+
+    switch (kind) {
+      case 'question':
+        tone(620, 960, 0, 0.14, 'triangle', 0.3);
+        tone(960, 740, 0.14, 0.16, 'sine', 0.26);
+        break;
+      case 'airhorn':
+        [0, 0.14, 0.28].forEach((off, idx) => {
+          const d = idx === 2 ? 0.55 : 0.12;
+          tone(392, 392, off, d, 'sawtooth', 0.18);
+          tone(493.88, 493.88, off, d, 'sawtooth', 0.14);
+          tone(587.33, 587.33, off, d, 'sawtooth', 0.12);
+        });
+        break;
+      case 'sad':
+        tone(311.13, 305, 0, 0.26, 'sawtooth', 0.22);
+        tone(293.66, 288, 0.28, 0.26, 'sawtooth', 0.22);
+        tone(277.18, 272, 0.56, 0.26, 'sawtooth', 0.22);
+        tone(261.63, 238, 0.84, 0.62, 'sawtooth', 0.24);
+        break;
+      case 'alert':
+        tone(680, 1180, 0, 0.22, 'square', 0.16);
+        tone(1180, 680, 0.22, 0.22, 'square', 0.16);
+        tone(680, 1180, 0.44, 0.22, 'square', 0.16);
+        break;
+      case 'cheer':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          tone(f, f, i * 0.08, i === 3 ? 0.45 : 0.14, 'triangle', 0.24);
+        });
+        break;
+      case 'bonk':
+        tone(520, 140, 0, 0.16, 'sine', 0.38);
+        tone(240, 90, 0.02, 0.12, 'triangle', 0.28);
+        break;
+    }
+  }
+
   getLevel(): number {
     if (!this.analyser) return 0;
     const data = new Uint8Array(this.analyser.frequencyBinCount);
@@ -643,6 +773,7 @@ export class VoiceChangerEngine {
   destroy() {
     this.stopLive();
     this.stopRecordedSample();
+    this.stopSoundboard();
     if (this.robotOsc) {
       try {
         this.robotOsc.stop();

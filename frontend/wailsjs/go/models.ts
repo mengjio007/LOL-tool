@@ -716,6 +716,27 @@ export namespace lcu {
 
 }
 
+export namespace main {
+	
+	export class SoundboardClip {
+	    name: string;
+	    fileName: string;
+	    sizeBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SoundboardClip(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.fileName = source["fileName"];
+	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+
+}
+
 export namespace service {
 	
 	export class LogEntry {

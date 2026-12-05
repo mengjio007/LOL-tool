@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -355,6 +358,153 @@ func (a *App) SelectDirectory() (string, error) {
 	return wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "选择本地自定义视频文件夹 (存放 .mp4 / .webm)",
 	})
+}
+
+// SoundboardClip represents a locally imported audio clip stored in %APPDATA%\lol-helper\soundboard
+type SoundboardClip struct {
+	Name      string `json:"name"`
+	FileName  string `json:"fileName"`
+	SizeBytes int64  `json:"sizeBytes"`
+}
+
+func getSoundboardDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "lol-helper", "soundboard")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func isAllowedAudioExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".webm":
+		return true
+	default:
+		return false
+	}
+}
+
+func mimeForAudioExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".wav":
+		return "audio/wav"
+	case ".ogg":
+		return "audio/ogg"
+	case ".m4a", ".aac":
+		return "audio/mp4"
+	case ".flac":
+		return "audio/flac"
+	case ".webm":
+		return "audio/webm"
+	default:
+		return "application/octet-stream"
+	}
+}
+
+func (a *App) ListSoundboardClips() ([]SoundboardClip, error) {
+	dir, err := getSoundboardDir()
+	if err != nil {
+		return []SoundboardClip{}, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []SoundboardClip{}, err
+	}
+	clips := make([]SoundboardClip, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		ext := filepath.Ext(e.Name())
+		if !isAllowedAudioExt(ext) {
+			continue
+		}
+		info, _ := e.Info()
+		var sz int64
+		if info != nil {
+			sz = info.Size()
+		}
+		clips = append(clips, SoundboardClip{
+			Name:      strings.TrimSuffix(e.Name(), ext),
+			FileName:  e.Name(),
+			SizeBytes: sz,
+		})
+	}
+	return clips, nil
+}
+
+func (a *App) ImportSoundboardClips() ([]SoundboardClip, error) {
+	if a.ctx == nil {
+		return a.ListSoundboardClips()
+	}
+	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "选择要导入的整活语音切片 (.mp3 / .wav / .ogg / .m4a)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "音频切片 (*.mp3;*.wav;*.ogg;*.m4a;*.flac)", Pattern: "*.mp3;*.wav;*.ogg;*.m4a;*.flac;*.webm"},
+		},
+	})
+	if err != nil || len(paths) == 0 {
+		return a.ListSoundboardClips()
+	}
+	dir, err := getSoundboardDir()
+	if err != nil {
+		return nil, err
+	}
+	for _, srcPath := range paths {
+		ext := filepath.Ext(srcPath)
+		if !isAllowedAudioExt(ext) {
+			continue
+		}
+		dstPath := filepath.Join(dir, filepath.Base(srcPath))
+		in, err := os.Open(srcPath)
+		if err != nil {
+			continue
+		}
+		out, err := os.Create(dstPath)
+		if err != nil {
+			in.Close()
+			continue
+		}
+		_, _ = io.Copy(out, io.LimitReader(in, 25*1024*1024)) // cap 25MB per clip
+		out.Close()
+		in.Close()
+	}
+	return a.ListSoundboardClips()
+}
+
+func (a *App) ReadSoundboardClipDataURL(fileName string) (string, error) {
+	safeName := filepath.Base(strings.TrimSpace(fileName))
+	if safeName == "" || safeName == "." || safeName == ".." {
+		return "", fmt.Errorf("无效的音频文件名")
+	}
+	dir, err := getSoundboardDir()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, safeName))
+	if err != nil {
+		return "", err
+	}
+	mime := mimeForAudioExt(filepath.Ext(safeName))
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+func (a *App) DeleteSoundboardClip(fileName string) error {
+	safeName := filepath.Base(strings.TrimSpace(fileName))
+	if safeName == "" || safeName == "." || safeName == ".." {
+		return fmt.Errorf("无效的音频文件名")
+	}
+	dir, err := getSoundboardDir()
+	if err != nil {
+		return err
+	}
+	return os.Remove(filepath.Join(dir, safeName))
 }
 
 func (a *App) GetRandomVideoURL(folder string) (string, error) {

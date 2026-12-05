@@ -8,6 +8,7 @@ import {service} from '../models';
 import {db} from '../models';
 import {articles} from '../models';
 import {sysmon} from '../models';
+import {main} from '../models';
 
 export function AcceptMatch():Promise<void>;
 
@@ -24,6 +25,8 @@ export function CloseDouyinWindow():Promise<void>;
 export function CloseWebVideoWindow():Promise<void>;
 
 export function DeletePlayerNote(arg1:string):Promise<void>;
+
+export function DeleteSoundboardClip(arg1:string):Promise<void>;
 
 export function DownloadAndApplyUpdate(arg1:string):Promise<void>;
 
@@ -63,11 +66,15 @@ export function GetVideoPlatforms():Promise<Array<db.VideoPlatform>>;
 
 export function HideWindow():Promise<void>;
 
+export function ImportSoundboardClips():Promise<Array<main.SoundboardClip>>;
+
 export function InviteFriendToLobby(arg1:number):Promise<void>;
 
 export function IsWindowMaximized():Promise<boolean>;
 
 export function ListRemoteArticles(arg1:boolean):Promise<Array<articles.ArticleMeta>>;
+
+export function ListSoundboardClips():Promise<Array<main.SoundboardClip>>;
 
 export function MinimizeWindow():Promise<void>;
 
@@ -76,6 +83,8 @@ export function OpenBrowser(arg1:string):Promise<void>;
 export function OpenDouyinWindow():Promise<void>;
 
 export function OpenWebVideoWindow(arg1:string):Promise<void>;
+
+export function ReadSoundboardClipDataURL(arg1:string):Promise<string>;
 
 export function SaveConfig(arg1:config.Config):Promise<void>;
 

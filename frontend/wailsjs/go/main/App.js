@@ -34,6 +34,10 @@ export function DeletePlayerNote(arg1) {
   return window['go']['main']['App']['DeletePlayerNote'](arg1);
 }
 
+export function DeleteSoundboardClip(arg1) {
+  return window['go']['main']['App']['DeleteSoundboardClip'](arg1);
+}
+
 export function DownloadAndApplyUpdate(arg1) {
   return window['go']['main']['App']['DownloadAndApplyUpdate'](arg1);
 }
@@ -110,6 +114,10 @@ export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
 }
 
+export function ImportSoundboardClips() {
+  return window['go']['main']['App']['ImportSoundboardClips']();
+}
+
 export function InviteFriendToLobby(arg1) {
   return window['go']['main']['App']['InviteFriendToLobby'](arg1);
 }
@@ -120,6 +128,10 @@ export function IsWindowMaximized() {
 
 export function ListRemoteArticles(arg1) {
   return window['go']['main']['App']['ListRemoteArticles'](arg1);
+}
+
+export function ListSoundboardClips() {
+  return window['go']['main']['App']['ListSoundboardClips']();
 }
 
 export function MinimizeWindow() {
@@ -136,6 +148,10 @@ export function OpenDouyinWindow() {
 
 export function OpenWebVideoWindow(arg1) {
   return window['go']['main']['App']['OpenWebVideoWindow'](arg1);
+}
+
+export function ReadSoundboardClipDataURL(arg1) {
+  return window['go']['main']['App']['ReadSoundboardClipDataURL'](arg1);
 }
 
 export function SaveConfig(arg1) {

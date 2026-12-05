@@ -11,7 +11,12 @@ import {
   Headphones,
   RefreshCw,
   AlertCircle,
+  Plus,
+  Trash2,
+  Sparkles,
+  Music,
 } from 'lucide-react';
+import { WailsBridge, type SoundboardClip } from '../services/wailsBridge';
 import {
   VoiceChangerEngine,
   VOICE_PRESETS,
@@ -53,6 +58,9 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [selectedInput, setSelectedInput] = useState('');
   const [selectedOutput, setSelectedOutput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [clips, setClips] = useState<SoundboardClip[]>([]);
+  const [playingClipName, setPlayingClipName] = useState<string | null>(null);
+  const [applyFxToClip, setApplyFxToClip] = useState(false);
 
   const getEngine = () => {
     if (!engineRef.current) {
@@ -74,6 +82,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
   useEffect(() => {
     refreshDevices();
+    WailsBridge.listSoundboardClips().then(setClips).catch(() => {});
     return () => {
       engineRef.current?.destroy();
       engineRef.current = null;
@@ -268,6 +277,47 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     await eng.playRecordedSample(() => setIsPlayingSample(false), loopSample);
   };
 
+  const handleImportClips = async () => {
+    try {
+      const updated = await WailsBridge.importSoundboardClips();
+      setClips(updated);
+    } catch (err: any) {
+      setErrorMsg(String(err?.message || err));
+    }
+  };
+
+  const handlePlayClip = async (clip: SoundboardClip) => {
+    const eng = getEngine();
+    if (playingClipName === clip.fileName) {
+      eng.stopSoundboard();
+      setPlayingClipName(null);
+      return;
+    }
+    try {
+      const dataUrl = await WailsBridge.readSoundboardClipDataURL(clip.fileName);
+      if (!dataUrl) return;
+      if (selectedOutput) {
+        await eng.setOutputDevice(selectedOutput);
+      }
+      setPlayingClipName(clip.fileName);
+      await eng.playSoundboardClip(clip.fileName, dataUrl, applyFxToClip, () => {
+        setPlayingClipName((cur) => (cur === clip.fileName ? null : cur));
+      });
+    } catch (err: any) {
+      setPlayingClipName(null);
+      setErrorMsg(isEn ? 'Failed to play audio clip' : `播放音频切片失败：${err?.message || ''}`);
+    }
+  };
+
+  const handleDeleteClip = async (fileName: string) => {
+    if (playingClipName === fileName) {
+      getEngine().stopSoundboard();
+      setPlayingClipName(null);
+    }
+    await WailsBridge.deleteSoundboardClip(fileName);
+    setClips((prev) => prev.filter((c) => c.fileName !== fileName));
+  };
+
   const activePreset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
 
   return (
@@ -459,7 +509,143 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         </div>
       </section>
 
-      {/* 4. Fine-Tuning Sliders & Device Routing */}
+      {/* 4. Soundboard: Built-in Meme SFX + Local Custom Voice Clips (e.g. 懒羊羊 / 大司马 .mp3) */}
+      <section className="space-y-2">
+        <div className="px-1 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <Music className="w-3.5 h-3.5 text-[var(--theme-primary)]" />
+            <span>{isEn ? 'Soundboard & Voice Clips (Routes to Same Output)' : '开黑整活音效板 & 原声切片（同通道可发给队友）'}</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setApplyFxToClip((v) => !v)}
+              className={`px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors cursor-pointer ${
+                applyFxToClip
+                  ? 'bg-purple-500/20 border-purple-400/40 text-purple-300'
+                  : 'bg-white/[0.04] border-[var(--theme-border)] text-slate-400 hover:text-white'
+              }`}
+              title={isEn ? 'Play clips with original quality or apply voice changer FX' : '选择切片原声直出或叠加当前变声效果'}
+            >
+              <Sparkles className="w-2.5 h-2.5 inline mr-1" />
+              {applyFxToClip ? (isEn ? 'Clip + FX' : '切片叠加变声') : (isEn ? 'Original Clip' : '切片原声直出')}
+            </button>
+            <button
+              onClick={handleImportClips}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--theme-primary)] hover:opacity-90 text-white text-[11px] font-medium cursor-pointer transition-all"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{isEn ? 'Import .mp3/.wav' : '导入本地切片'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="apple-group">
+          {/* Built-in Zero-Copyright Meme SFX */}
+          <div className="apple-group-row space-y-2">
+            <div className="text-[11px] text-slate-400">
+              {isEn ? 'Built-in Instant Meme SFX' : '内置免版权开黑整活音效（点击即放）'}
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {(
+                [
+                  { id: 'question', emoji: '❓', zh: '问号警告', en: 'Ping ?' },
+                  { id: 'airhorn', emoji: '📢', zh: '经典气喇叭', en: 'Airhorn' },
+                  { id: 'sad', emoji: '🎺', zh: '社死小号', en: 'Sad Horn' },
+                  { id: 'alert', emoji: '🚨', zh: '紧急集合', en: 'Alert' },
+                  { id: 'cheer', emoji: '🎉', zh: '五杀号角', en: 'Fanfare' },
+                  { id: 'bonk', emoji: '🔨', zh: '敲头警告', en: 'Bonk' },
+                ] as const
+              ).map((sfx) => (
+                <button
+                  key={sfx.id}
+                  onClick={() => getEngine().playBuiltInMeme(sfx.id)}
+                  className="px-2 py-2 rounded-lg bg-white/[0.04] hover:bg-[var(--theme-primary)]/18 border border-[var(--theme-border)] hover:border-[var(--theme-primary)]/40 text-center transition-all cursor-pointer active:scale-95"
+                >
+                  <div className="text-base leading-none">{sfx.emoji}</div>
+                  <div className="text-[10px] text-slate-200 font-medium mt-1 truncate">
+                    {isEn ? sfx.en : sfx.zh}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* User's Imported Custom Voice Clips */}
+          <div className="apple-group-row space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-slate-400">
+                {isEn
+                  ? `My Imported Voice Clips (${clips.length})`
+                  : `我的自定义原声切片（${clips.length}）— 支持导入懒羊羊 / 大司马 / 名场面 .mp3`}
+              </span>
+              {playingClipName && (
+                <button
+                  onClick={() => {
+                    getEngine().stopSoundboard();
+                    setPlayingClipName(null);
+                  }}
+                  className="text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+                >
+                  <Square className="w-2.5 h-2.5 fill-current" />
+                  <span>{isEn ? 'Stop' : '停止'}</span>
+                </button>
+              )}
+            </div>
+
+            {clips.length === 0 ? (
+              <div className="py-4 text-center rounded-xl border border-dashed border-[var(--theme-border)] bg-black/10 space-y-1.5">
+                <div className="text-xs text-slate-400">
+                  {isEn
+                    ? 'No custom clips imported yet. Click "Import .mp3/.wav" above to add your favorite meme voice clips!'
+                    : '还没有导入自定义语音切片，点击右上角「导入本地切片」把你收藏的懒羊羊、大司马等 .mp3/.wav 拖进来吧！'}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {isEn
+                    ? 'Imported clips are saved locally and play through the same output device (including VB-Cable to teammates).'
+                    : '导入后永久保存在本地目录，点击按钮即可播放，且支持通过下方 VB-Cable 直接混音发给开黑队友。'}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {clips.map((clip) => {
+                  const isPlaying = playingClipName === clip.fileName;
+                  return (
+                    <div
+                      key={clip.fileName}
+                      className={`group flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg border transition-all ${
+                        isPlaying
+                          ? 'bg-[#30d158]/18 border-[#30d158]/50 text-white'
+                          : 'bg-white/[0.04] hover:bg-white/[0.08] border-[var(--theme-border)] text-slate-200'
+                      }`}
+                    >
+                      <button
+                        onClick={() => handlePlayClip(clip)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        {isPlaying ? (
+                          <Square className="w-3 h-3 text-[#30d158] fill-current shrink-0" />
+                        ) : (
+                          <Play className="w-3 h-3 text-[var(--theme-primary)] fill-current shrink-0" />
+                        )}
+                        <span className="text-xs font-medium truncate">{clip.name}</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteClip(clip.fileName)}
+                        title={isEn ? 'Remove clip' : '删除切片'}
+                        className="p-1 rounded text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Fine-Tuning Sliders & Device Routing */}
       <div className="apple-group">
         {/* Pitch Semitones Slider */}
         <div className="apple-group-row space-y-2">
