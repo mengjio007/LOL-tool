@@ -32,7 +32,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const recorderStopRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const [selectedId, setSelectedId] = useState<VoicePresetId>('female');
-  const [pitch, setPitch] = useState<number>(1.32);
+  const [semitones, setSemitones] = useState<number>(5.2);
+  const [formant, setFormant] = useState<number>(2.6);
   const [volume, setVolume] = useState<number>(95);
   const [isLive, setIsLive] = useState(false);
   const [monitorOn, setMonitorOn] = useState(true);
@@ -105,18 +106,20 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
   const handleSelectPreset = (preset: VoicePreset) => {
     setSelectedId(preset.id);
-    setPitch(preset.pitch);
+    setSemitones(preset.semitones);
+    setFormant(preset.formantSemitones);
     const eng = getEngine();
     eng.setPreset(preset);
-    // If user already recorded a test sample and isn't live, let them immediately hear the preset!
-    if (hasSample && !isLive && isPlayingSample) {
-      // Live DSP parameters update seamlessly mid-playback!
-    }
   };
 
-  const handlePitchChange = (val: number) => {
-    setPitch(val);
-    getEngine().setPitch(val);
+  const handleSemitonesChange = (val: number) => {
+    setSemitones(val);
+    getEngine().setSemitones(val);
+  };
+
+  const handleFormantChange = (val: number) => {
+    setFormant(val);
+    getEngine().setFormantSemitones(val);
   };
 
   const handleVolumeChange = (val: number) => {
@@ -136,7 +139,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     try {
       const preset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
       eng.setPreset(preset);
-      eng.setPitch(pitch);
+      eng.setSemitones(semitones);
+      eng.setFormantSemitones(formant);
       eng.setVolume(volume / 100);
       if (selectedOutput) {
         await eng.setOutputDevice(selectedOutput);
@@ -221,7 +225,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     }
     const preset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
     eng.setPreset(preset);
-    eng.setPitch(pitch);
+    eng.setSemitones(semitones);
+    eng.setFormantSemitones(formant);
     eng.setVolume(volume / 100);
     if (selectedOutput) {
       await eng.setOutputDevice(selectedOutput);
@@ -256,8 +261,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5">
                 {isEn
-                  ? 'Zero GPU load · <35ms latency · Route to VB-Cable to speak to teammates'
-                  : '不吃显卡 · 超低延迟 · 配合 VB-Cable 虚拟声卡即可直接变声发给开黑队友'}
+                  ? 'Signalsmith Stretch WASM Spectral Vocoder · Independent Pitch & Formant · Zero GPU'
+                  : 'Signalsmith Stretch WASM 频域声码器 · 音高/共振峰独立分离 · 零显卡占用'}
               </div>
             </div>
           </div>
@@ -392,7 +397,9 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-lg leading-none">{preset.emoji}</span>
-                  <span className="text-[10px] font-mono text-slate-400">{preset.pitch.toFixed(2)}x</span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {preset.semitones > 0 ? `+${preset.semitones}` : preset.semitones}st
+                  </span>
                 </div>
                 <div className={`text-[12px] font-semibold ${active ? 'text-white' : 'text-slate-200'}`}>
                   {isEn ? preset.nameEn : preset.nameZh}
@@ -408,17 +415,19 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
       {/* 4. Fine-Tuning Sliders & Device Routing */}
       <div className="apple-group">
-        {/* Pitch Slider */}
+        {/* Pitch Semitones Slider */}
         <div className="apple-group-row space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-200 font-medium">
-              {isEn ? 'Pitch Fine-Tune' : '音调微调 (Pitch)'}
+              {isEn ? 'Vocal Pitch (Semitones)' : '声带音高 (半音 Pitch)'}
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[var(--theme-primary)] font-semibold">{pitch.toFixed(2)}x</span>
+              <span className="font-mono text-[var(--theme-primary)] font-semibold">
+                {semitones > 0 ? `+${semitones.toFixed(1)}` : semitones.toFixed(1)} st
+              </span>
               <button
-                onClick={() => handlePitchChange(activePreset.pitch)}
-                title={isEn ? 'Reset to preset default' : '还原预设音调'}
+                onClick={() => handleSemitonesChange(activePreset.semitones)}
+                title={isEn ? 'Reset to preset default' : '还原预设音高'}
                 className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -427,17 +436,54 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           </div>
           <input
             type="range"
-            min={0.5}
-            max={2.0}
-            step={0.02}
-            value={pitch}
-            onChange={(e) => handlePitchChange(parseFloat(e.target.value))}
+            min={-12}
+            max={12}
+            step={0.2}
+            value={semitones}
+            onChange={(e) => handleSemitonesChange(parseFloat(e.target.value))}
             className="w-full accent-[var(--theme-primary)] cursor-pointer"
           />
           <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-            <span>0.50x ({isEn ? 'Deep' : '低沉'})</span>
-            <span>1.00x ({isEn ? 'Normal' : '原调'})</span>
-            <span>2.00x ({isEn ? 'High' : '高尖'})</span>
+            <span>-12 st ({isEn ? 'Deep' : '低沉'})</span>
+            <span>0 st ({isEn ? 'Original' : '原调'})</span>
+            <span>+12 st ({isEn ? 'High' : '高音'})</span>
+          </div>
+        </div>
+
+        {/* Independent Formant Shift Slider (Key to natural gender/age voice!) */}
+        <div className="apple-group-row space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <div>
+              <span className="text-slate-200 font-medium">
+                {isEn ? 'Vocal Tract Formant (Gender / Age)' : '声道共振峰 (决定男女/年龄质感)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-emerald-400 font-semibold">
+                {formant > 0 ? `+${formant.toFixed(1)}` : formant.toFixed(1)} st
+              </span>
+              <button
+                onClick={() => handleFormantChange(activePreset.formantSemitones)}
+                title={isEn ? 'Reset formant' : '还原预设共振峰'}
+                className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={-8}
+            max={8}
+            step={0.2}
+            value={formant}
+            onChange={(e) => handleFormantChange(parseFloat(e.target.value))}
+            className="w-full accent-[#30d158] cursor-pointer"
+          />
+          <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+            <span>-8 st ({isEn ? 'Thicker / Masculine' : '厚重 / 大叔'})</span>
+            <span>0 st ({isEn ? 'Preserve Own' : '保留原声道'})</span>
+            <span>+8 st ({isEn ? 'Lighter / Feminine' : '轻盈 / 女生'})</span>
           </div>
         </div>
 

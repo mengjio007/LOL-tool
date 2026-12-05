@@ -1,13 +1,15 @@
-// Real-time DSP Voice Changer Engine using Web Audio API (Hann-windowed granular pitch shifter + EQ/FX)
-// Zero external dependencies, <35ms latency, supports live mic + recorded clip A/B testing + setSinkId output routing.
+// Studio-grade Real-Time Voice Changer Engine powered by Signalsmith Stretch (C++ WASM Spectral Phase Vocoder)
+// Separates vocal cord Pitch (semitones) and vocal tract Formant (formantSemitones) for natural gender/age shifting.
+
+import SignalsmithStretch, { type SignalsmithStretchNode } from 'signalsmith-stretch';
 
 export type VoicePresetId =
   | 'original'
   | 'female'
+  | 'sweet'
   | 'loli'
   | 'uncle'
   | 'monster'
-  | 'chipmunk'
   | 'robot'
   | 'radio';
 
@@ -18,7 +20,9 @@ export interface VoicePreset {
   descZh: string;
   descEn: string;
   emoji: string;
-  pitch: number; // 0.5 ~ 2.0
+  semitones: number; // -12 ~ +12 (vocal pitch)
+  formantSemitones: number; // -8 ~ +8 (vocal tract resonance)
+  formantBaseHz: number; // rough speaker fundamental (0 = auto pitch tracking)
   lowGain: number; // dB
   midFreq: number; // Hz
   midGain: number; // dB
@@ -32,12 +36,14 @@ export const VOICE_PRESETS: VoicePreset[] = [
     id: 'original',
     nameZh: '原声直出',
     nameEn: 'Original',
-    descZh: '不做变声处理，用于对比原声',
-    descEn: 'Clean pass-through for comparison',
+    descZh: '关闭变声，用于 A/B 对比原声',
+    descEn: 'Clean pass-through for A/B comparison',
     emoji: '🎤',
-    pitch: 1.0,
+    semitones: 0,
+    formantSemitones: 0,
+    formantBaseHz: 0,
     lowGain: 0,
-    midFreq: 1800,
+    midFreq: 2000,
     midGain: 0,
     highGain: 0,
     robotHz: 0,
@@ -45,16 +51,35 @@ export const VOICE_PRESETS: VoicePreset[] = [
   },
   {
     id: 'female',
-    nameZh: '清甜女声',
-    nameEn: 'Female',
-    descZh: '柔和升调 + 提亮人声高频共振',
-    descEn: 'Smooth pitch up + airy vocal brightness',
+    nameZh: '自然女声',
+    nameEn: 'Natural Female',
+    descZh: '频域独立共振峰偏移，告别花栗鼠感',
+    descEn: 'Formant-decoupled natural female timbre',
     emoji: '👩',
-    pitch: 1.32,
+    semitones: 5.2,
+    formantSemitones: 2.6,
+    formantBaseHz: 140,
+    lowGain: -5,
+    midFreq: 2800,
+    midGain: 2.5,
+    highGain: 3.5,
+    robotHz: 0,
+    radioMode: false,
+  },
+  {
+    id: 'sweet',
+    nameZh: '清甜少女',
+    nameEn: 'Sweet Girl',
+    descZh: '轻盈清亮少女音色，甜度适中',
+    descEn: 'Light bright youthful female voice',
+    emoji: '🌸',
+    semitones: 7.4,
+    formantSemitones: 3.8,
+    formantBaseHz: 150,
     lowGain: -7,
-    midFreq: 2600,
-    midGain: 4.5,
-    highGain: 5,
+    midFreq: 3100,
+    midGain: 3.5,
+    highGain: 4.5,
     robotHz: 0,
     radioMode: false,
   },
@@ -62,14 +87,16 @@ export const VOICE_PRESETS: VoicePreset[] = [
     id: 'loli',
     nameZh: '元气萝莉',
     nameEn: 'Cute High',
-    descZh: '更高音调 + 清脆童声质感',
-    descEn: 'Higher pitch + crisp bright timbre',
+    descZh: '高音调 + 幼态声道共振',
+    descEn: 'Higher pitch + bright cute resonance',
     emoji: '🎀',
-    pitch: 1.56,
-    lowGain: -10,
-    midFreq: 3200,
-    midGain: 6,
-    highGain: 6,
+    semitones: 9.5,
+    formantSemitones: 5.0,
+    formantBaseHz: 165,
+    lowGain: -9,
+    midFreq: 3400,
+    midGain: 4.5,
+    highGain: 5.0,
     robotHz: 0,
     radioMode: false,
   },
@@ -77,14 +104,16 @@ export const VOICE_PRESETS: VoicePreset[] = [
     id: 'uncle',
     nameZh: '磁性大叔',
     nameEn: 'Deep Uncle',
-    descZh: '浑厚降调 + 低频胸腔共鸣',
-    descEn: 'Lower pitch + warm chest resonance',
+    descZh: '浑厚自然男低音 + 胸腔共鸣',
+    descEn: 'Warm natural deep baritone voice',
     emoji: '🧔',
-    pitch: 0.77,
-    lowGain: 7,
-    midFreq: 900,
-    midGain: 2,
-    highGain: -4,
+    semitones: -4.2,
+    formantSemitones: -2.2,
+    formantBaseHz: 130,
+    lowGain: 5.5,
+    midFreq: 950,
+    midGain: 1.5,
+    highGain: -2.5,
     robotHz: 0,
     radioMode: false,
   },
@@ -92,30 +121,17 @@ export const VOICE_PRESETS: VoicePreset[] = [
     id: 'monster',
     nameZh: '暗裔恶魔',
     nameEn: 'Darkin Demon',
-    descZh: '超低音调 + 暗黑低吼共振',
-    descEn: 'Ultra-deep pitch + subtle dark growl',
+    descZh: '超低频声道 + 暗黑低吼共鸣',
+    descEn: 'Ultra-deep vocal tract + dark growl',
     emoji: '👹',
-    pitch: 0.62,
-    lowGain: 10,
-    midFreq: 600,
-    midGain: 3,
-    highGain: -6,
-    robotHz: 24,
-    radioMode: false,
-  },
-  {
-    id: 'chipmunk',
-    nameZh: '卡通花栗鼠',
-    nameEn: 'Chipmunk',
-    descZh: '极速高音整活，开黑爆笑专用',
-    descEn: 'Ultra-high cartoon pitch for laughs',
-    emoji: '🐿️',
-    pitch: 1.85,
-    lowGain: -12,
-    midFreq: 3400,
-    midGain: 5,
-    highGain: 7,
-    robotHz: 0,
+    semitones: -8.0,
+    formantSemitones: -4.8,
+    formantBaseHz: 110,
+    lowGain: 8,
+    midFreq: 650,
+    midGain: 2.5,
+    highGain: -5,
+    robotHz: 22,
     radioMode: false,
   },
   {
@@ -125,94 +141,34 @@ export const VOICE_PRESETS: VoicePreset[] = [
     descZh: '环形调制金属电子音色',
     descEn: 'Ring-modulated metallic synth voice',
     emoji: '🤖',
-    pitch: 1.0,
-    lowGain: -3,
+    semitones: 0,
+    formantSemitones: -1.5,
+    formantBaseHz: 0,
+    lowGain: -2,
     midFreq: 1600,
-    midGain: 7,
-    highGain: 3,
-    robotHz: 48,
+    midGain: 6,
+    highGain: 2.5,
+    robotHz: 46,
     radioMode: false,
   },
   {
     id: 'radio',
     nameZh: '战术对讲机',
     nameEn: 'Tactical Radio',
-    descZh: '特战无线电频段压缩滤波',
+    descZh: '特战无线电频段带通滤波',
     descEn: 'Bandpass walkie-talkie comms filter',
     emoji: '📻',
-    pitch: 1.02,
-    lowGain: -12,
+    semitones: 0.4,
+    formantSemitones: 0.4,
+    formantBaseHz: 0,
+    lowGain: -10,
     midFreq: 1500,
-    midGain: 8,
-    highGain: -10,
+    midGain: 7,
+    highGain: -9,
     robotHz: 0,
     radioMode: true,
   },
 ];
-
-// Inline AudioWorkletProcessor: dual-tap Hann-windowed granular pitch shifter (smooth, click-free)
-const PITCH_WORKLET_CODE = `
-class GranularPitchProcessor extends AudioWorkletProcessor {
-  static get parameterDescriptors() {
-    return [{ name: 'pitch', defaultValue: 1.0, minValue: 0.5, maxValue: 2.0, automationRate: 'k-rate' }];
-  }
-  constructor() {
-    super();
-    this.bufSize = 8192;
-    this.mask = this.bufSize - 1;
-    this.buf = new Float32Array(this.bufSize);
-    this.writeIdx = 0;
-    this.grainSize = 2048;
-    this.phase = 0;
-  }
-  readInterp(delaySamples) {
-    const pos = this.writeIdx - delaySamples;
-    const i0 = Math.floor(pos);
-    const frac = pos - i0;
-    const s0 = this.buf[i0 & this.mask];
-    const s1 = this.buf[(i0 + 1) & this.mask];
-    return s0 + (s1 - s0) * frac;
-  }
-  process(inputs, outputs, parameters) {
-    const input = inputs[0]?.[0];
-    const output = outputs[0]?.[0];
-    if (!output) return true;
-    if (!input) {
-      output.fill(0);
-      return true;
-    }
-    const pitch = parameters.pitch[0] ?? 1.0;
-    const nearOne = Math.abs(pitch - 1.0) < 0.01;
-    const step = (1.0 - pitch) / this.grainSize;
-
-    for (let i = 0; i < output.length; i++) {
-      this.buf[this.writeIdx & this.mask] = input[i];
-      if (nearOne) {
-        output[i] = input[i];
-      } else {
-        this.phase += step;
-        if (this.phase >= 1.0) this.phase -= 1.0;
-        if (this.phase < 0.0) this.phase += 1.0;
-
-        const p1 = this.phase;
-        let p2 = p1 + 0.5;
-        if (p2 >= 1.0) p2 -= 1.0;
-
-        const w1 = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * p1));
-        const w2 = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * p2));
-
-        const d1 = 64 + p1 * this.grainSize;
-        const d2 = 64 + p2 * this.grainSize;
-
-        output[i] = this.readInterp(d1) * w1 + this.readInterp(d2) * w2;
-      }
-      this.writeIdx = (this.writeIdx + 1) & this.mask;
-    }
-    return true;
-  }
-}
-registerProcessor('granular-pitch-processor', GranularPitchProcessor);
-`;
 
 export interface AudioDeviceOption {
   deviceId: string;
@@ -222,14 +178,13 @@ export interface AudioDeviceOption {
 
 export class VoiceChangerEngine {
   private ctx: AudioContext | null = null;
-  private workletLoaded = false;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
 
-  // DSP Chain nodes
+  // Studio DSP Chain nodes
   private inputBus: GainNode | null = null;
   private highpass: BiquadFilterNode | null = null;
-  private pitchNode: AudioWorkletNode | null = null;
+  private stretchNode: SignalsmithStretchNode | null = null;
   private lowShelf: BiquadFilterNode | null = null;
   private midPeak: BiquadFilterNode | null = null;
   private highShelf: BiquadFilterNode | null = null;
@@ -237,6 +192,7 @@ export class VoiceChangerEngine {
   private robotGain: GainNode | null = null;
   private robotOsc: OscillatorNode | null = null;
   private robotDepth: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private destNode: MediaStreamAudioDestinationNode | null = null;
@@ -247,8 +203,9 @@ export class VoiceChangerEngine {
   private recordedBuffer: AudioBuffer | null = null;
 
   // Current parameters
-  private currentPreset: VoicePreset = VOICE_PRESETS[1]; // default female
-  private pitchOverride: number | null = null;
+  private currentPreset: VoicePreset = VOICE_PRESETS[1]; // default natural female
+  private semitonesOverride: number | null = null;
+  private formantOverride: number | null = null;
   private volume = 0.95;
   private outputDeviceId = '';
 
@@ -262,50 +219,46 @@ export class VoiceChangerEngine {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
-    if (!this.workletLoaded && this.ctx.audioWorklet) {
-      const blob = new Blob([PITCH_WORKLET_CODE], { type: 'application/javascript' });
-      const url = URL.createObjectURL(blob);
-      try {
-        await this.ctx.audioWorklet.addModule(url);
-        this.workletLoaded = true;
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
     if (!this.inputBus) {
-      this.buildChain();
+      await this.buildChain();
     }
     return this.ctx;
   }
 
-  private buildChain() {
+  private async buildChain() {
     if (!this.ctx) return;
     const ctx = this.ctx;
 
     this.inputBus = ctx.createGain();
     this.highpass = ctx.createBiquadFilter();
     this.highpass.type = 'highpass';
-    this.highpass.frequency.value = 85;
+    this.highpass.frequency.value = 80;
 
-    if (this.workletLoaded) {
-      this.pitchNode = new AudioWorkletNode(ctx, 'granular-pitch-processor', {
-        numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [1],
-      });
-    }
+    // Studio-grade C++/WASM Spectral Phase Vocoder (Signalsmith Stretch)
+    this.stretchNode = await SignalsmithStretch(ctx, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    // Tuned for low-latency live speech while preserving crystal-clear vocal quality
+    this.stretchNode.configure({
+      blockMs: 64,
+      intervalMs: 16,
+      splitComputation: true,
+    });
+    this.stretchNode.start();
 
     this.lowShelf = ctx.createBiquadFilter();
     this.lowShelf.type = 'lowshelf';
-    this.lowShelf.frequency.value = 260;
+    this.lowShelf.frequency.value = 240;
 
     this.midPeak = ctx.createBiquadFilter();
     this.midPeak.type = 'peaking';
-    this.midPeak.Q.value = 1.1;
+    this.midPeak.Q.value = 1.0;
 
     this.highShelf = ctx.createBiquadFilter();
     this.highShelf.type = 'highshelf';
-    this.highShelf.frequency.value = 3400;
+    this.highShelf.frequency.value = 3600;
 
     this.radioBandpass = ctx.createBiquadFilter();
     this.radioBandpass.type = 'allpass';
@@ -315,12 +268,20 @@ export class VoiceChangerEngine {
     this.robotGain.gain.value = 1.0;
     this.robotOsc = ctx.createOscillator();
     this.robotOsc.type = 'sine';
-    this.robotOsc.frequency.value = 48;
+    this.robotOsc.frequency.value = 46;
     this.robotDepth = ctx.createGain();
-    this.robotDepth.gain.value = 0; // 0 = bypassed
+    this.robotDepth.gain.value = 0;
     this.robotOsc.connect(this.robotDepth);
     this.robotDepth.connect(this.robotGain.gain);
     this.robotOsc.start();
+
+    // Gentle broadcast vocal compressor for smooth loudness
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -20;
+    this.compressor.knee.value = 18;
+    this.compressor.ratio.value = 3.5;
+    this.compressor.attack.value = 0.008;
+    this.compressor.release.value = 0.14;
 
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = this.volume;
@@ -332,21 +293,17 @@ export class VoiceChangerEngine {
 
     // Wire DSP graph
     this.inputBus.connect(this.highpass);
-    if (this.pitchNode) {
-      this.highpass.connect(this.pitchNode);
-      this.pitchNode.connect(this.lowShelf);
-    } else {
-      this.highpass.connect(this.lowShelf);
-    }
+    this.highpass.connect(this.stretchNode);
+    this.stretchNode.connect(this.lowShelf);
     this.lowShelf.connect(this.midPeak);
     this.midPeak.connect(this.highShelf);
     this.highShelf.connect(this.radioBandpass);
     this.radioBandpass.connect(this.robotGain);
-    this.robotGain.connect(this.masterGain);
+    this.robotGain.connect(this.compressor);
+    this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
     this.analyser.connect(this.destNode);
 
-    // Output element (allows setSinkId routing to VB-Cable or speakers)
     if (!this.audioEl) {
       this.audioEl = document.createElement('audio');
       this.audioEl.autoplay = true;
@@ -358,12 +315,18 @@ export class VoiceChangerEngine {
 
   setPreset(preset: VoicePreset) {
     this.currentPreset = preset;
-    this.pitchOverride = null;
+    this.semitonesOverride = null;
+    this.formantOverride = null;
     this.applyDSPParams();
   }
 
-  setPitch(pitch: number) {
-    this.pitchOverride = Math.max(0.5, Math.min(2.0, pitch));
+  setSemitones(semitones: number) {
+    this.semitonesOverride = Math.max(-12, Math.min(12, semitones));
+    this.applyDSPParams();
+  }
+
+  setFormantSemitones(formant: number) {
+    this.formantOverride = Math.max(-8, Math.min(8, formant));
     this.applyDSPParams();
   }
 
@@ -389,12 +352,21 @@ export class VoiceChangerEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const p = this.currentPreset;
-    const pitch = this.pitchOverride ?? p.pitch;
+    const semitones = this.semitonesOverride ?? p.semitones;
+    const formantSemitones = this.formantOverride ?? p.formantSemitones;
 
-    if (this.pitchNode) {
-      const param = this.pitchNode.parameters.get('pitch');
-      param?.setTargetAtTime(pitch, now, 0.02);
+    if (this.stretchNode) {
+      this.stretchNode.schedule({
+        output: now,
+        active: true,
+        semitones,
+        formantSemitones,
+        formantCompensation: true,
+        formantBaseHz: p.formantBaseHz,
+        tonalityHz: 8000,
+      });
     }
+
     this.lowShelf?.gain.setTargetAtTime(p.lowGain, now, 0.02);
     this.midPeak?.frequency.setTargetAtTime(p.midFreq, now, 0.02);
     this.midPeak?.gain.setTargetAtTime(p.midGain, now, 0.02);
@@ -469,7 +441,6 @@ export class VoiceChangerEngine {
     }
   }
 
-  // Record a short dry voice sample (for echo-free preset A/B testing!)
   async recordSample(inputDeviceId: string | undefined, maxMs = 6000): Promise<{ stop: () => Promise<boolean> }> {
     await this.ensureContext();
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -569,7 +540,6 @@ export class VoiceChangerEngine {
     }
   }
 
-  // Returns normalized audio level 0..100 for live VU meter
   getLevel(): number {
     if (!this.analyser) return 0;
     const data = new Uint8Array(this.analyser.frequencyBinCount);
