@@ -20,6 +20,7 @@ import { playChatNotificationSound } from '../utils/soundEngine';
 interface FriendsChatViewProps {
   lang: Language;
   clientConnected: boolean;
+  currentPhase: string;
   chatEnabled: boolean;
   soundEnabled: boolean;
   onToggleChatEnabled: (enabled: boolean) => void;
@@ -129,6 +130,7 @@ function mergeChatMessages(prev: ChatMessage[], incoming: ChatMessage[]): ChatMe
 export function FriendsChatView({
   lang,
   clientConnected,
+  currentPhase,
   chatEnabled,
   soundEnabled,
   onToggleChatEnabled,
@@ -147,7 +149,7 @@ export function FriendsChatView({
   const [isLoadingMsgs, setIsLoadingMsgs] = useState(false);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [actionFeedback, setActionFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'ok' | 'hint' | 'err'; text: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const selectedFriend = friends.find((f) => f.pid === selectedPid) || null;
@@ -210,9 +212,9 @@ export function FriendsChatView({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const showTempFeedback = (type: 'ok' | 'err', text: string) => {
+  const showTempFeedback = (type: 'ok' | 'hint' | 'err', text: string) => {
     setActionFeedback({ type, text });
-    setTimeout(() => setActionFeedback(null), 2600);
+    setTimeout(() => setActionFeedback(null), 2800);
   };
 
   const handleSend = async (customText?: string) => {
@@ -232,9 +234,9 @@ export function FriendsChatView({
       if (customText) {
         showTempFeedback('ok', isEn ? 'Report sent!' : '已发送当前战报');
       }
-    } catch (err: any) {
+    } catch {
       if (!customText) setDraft(body);
-      showTempFeedback('err', err?.message || (isEn ? 'Failed to send' : '发送失败'));
+      showTempFeedback('err', isEn ? 'Failed to send message. Please try again.' : '消息发送失败，请稍后重试');
     } finally {
       setIsSending(false);
     }
@@ -242,11 +244,35 @@ export function FriendsChatView({
 
   const handleInvite = async () => {
     if (!selectedFriend) return;
+    if (currentPhase !== 'Lobby') {
+      showTempFeedback(
+        'hint',
+        isEn
+          ? 'You are not in a lobby yet — create or join a party lobby in the client first.'
+          : '你当前不在组队房间内，请先在客户端创建一个房间后再邀请好友'
+      );
+      return;
+    }
     try {
       await WailsBridge.inviteFriendToLobby(selectedFriend.summonerId);
       showTempFeedback('ok', isEn ? 'Lobby invite sent' : '已发送组队邀请');
     } catch (err: any) {
-      showTempFeedback('err', err?.message || (isEn ? 'Join a lobby first' : '请先进入组队房间'));
+      const code = String(err?.message || err || '');
+      if (code.includes('NOT_IN_LOBBY')) {
+        showTempFeedback(
+          'hint',
+          isEn
+            ? 'You are not in a lobby yet — create or join a party lobby in the client first.'
+            : '你当前不在组队房间内，请先在客户端创建一个房间后再邀请好友'
+        );
+      } else if (code.includes('NO_INVITE_PERMISSION')) {
+        showTempFeedback(
+          'hint',
+          isEn ? 'You do not have invite permission in this lobby.' : '你当前没有该房间的邀请权限'
+        );
+      } else {
+        showTempFeedback('hint', isEn ? 'Unable to invite right now. Make sure you are in a lobby.' : '暂时无法发送邀请，请确认已在组队房间内');
+      }
     }
   };
 
@@ -547,6 +573,8 @@ export function FriendsChatView({
                 className={`px-4 py-1.5 text-[11px] flex items-center gap-1.5 border-b border-[var(--theme-border)] ${
                   actionFeedback.type === 'ok'
                     ? 'bg-emerald-500/12 text-emerald-300'
+                    : actionFeedback.type === 'hint'
+                    ? 'bg-amber-500/12 text-amber-300'
                     : 'bg-rose-500/12 text-rose-300'
                 }`}
               >

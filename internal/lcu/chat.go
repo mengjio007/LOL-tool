@@ -304,7 +304,7 @@ func (c *Client) SendFriendMessage(friendPID string, message string, myPID strin
 		return nil, err
 	}
 	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent {
-		return nil, fmt.Errorf("发送私聊失败 (HTTP %d): %s", status, string(body))
+		return nil, fmt.Errorf("SEND_FAILED")
 	}
 
 	var sent struct {
@@ -328,7 +328,7 @@ func (c *Client) SendFriendMessage(friendPID string, message string, myPID strin
 // InviteFriendToLobby sends a party lobby invitation to a friend's summoner ID
 func (c *Client) InviteFriendToLobby(summonerID int64) error {
 	if summonerID <= 0 {
-		return fmt.Errorf("无效的好友召唤师 ID")
+		return fmt.Errorf("INVALID_SUMMONER_ID")
 	}
 	payload, _ := json.Marshal([]map[string]int64{
 		{"toSummonerId": summonerID},
@@ -338,7 +338,14 @@ func (c *Client) InviteFriendToLobby(summonerID int64) error {
 		return err
 	}
 	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent {
-		return fmt.Errorf("发送组队邀请失败 (HTTP %d): %s", status, string(body))
+		low := strings.ToLower(string(body))
+		if status == http.StatusNotFound || strings.Contains(low, "lobby not found") || strings.Contains(low, "not in a lobby") {
+			return fmt.Errorf("NOT_IN_LOBBY")
+		}
+		if status == http.StatusForbidden {
+			return fmt.Errorf("NO_INVITE_PERMISSION")
+		}
+		return fmt.Errorf("INVITE_FAILED")
 	}
 	return nil
 }

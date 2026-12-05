@@ -2468,6 +2468,7 @@ export default function App() {
           <FriendsChatView
             lang={lang}
             clientConnected={status.connected}
+            currentPhase={status.phase}
             chatEnabled={Boolean(config.friendChat?.enabled)}
             soundEnabled={config.friendChat?.soundEnabled !== false}
             onToggleChatEnabled={(enabled) => {
@@ -3179,17 +3180,17 @@ function PlayerHorseCard({
       {/* Row 2: 核心战术占比排 (输出占比 & 承伤占比 & 守护者出装) */}
       <div className="grid grid-cols-3 gap-1.5 bg-black/25 rounded-lg px-2 py-1.5 text-[10px] mb-2 border border-white/[0.04] font-mono">
         <div className="flex items-center gap-1">
-          <span className="text-slate-400">💥输出:</span>
+          <span className="text-slate-400">{t.noData === 'No Data' ? '💥DMG:' : '💥输出:'}</span>
           <span className="font-bold text-amber-300">{avgDmgK}k</span>
           <span className="text-[9px] text-slate-500">({dmgShare}%)</span>
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-slate-400">🛡️承伤:</span>
+          <span className="text-slate-400">{t.noData === 'No Data' ? '🛡️Tank:' : '🛡️承伤:'}</span>
           <span className="font-bold text-cyan-300">{avgTankK}k</span>
           <span className="text-[9px] text-slate-500">({tankShare}%)</span>
         </div>
         <div className="flex items-center gap-1 truncate">
-          <span className="text-slate-400">🎒守护者:</span>
+          <span className="text-slate-400">{t.noData === 'No Data' ? '🎒Guard:' : '🎒守护者:'}</span>
           <span className={`font-semibold ${player.guardianRatio && player.guardianRatio >= 25 ? 'text-emerald-400' : 'text-slate-400'}`}>
             {guardianPct}
           </span>
@@ -3206,7 +3207,7 @@ function PlayerHorseCard({
                 key={i}
                 className="px-2 py-0.5 rounded-md glass-pill text-slate-300 truncate max-w-[95px] font-medium"
               >
-                {c.championName} ({c.games}把 {(c.winRate ?? 0).toFixed(0)}%)
+                {c.championName} ({c.games}{t.noData === 'No Data' ? 'G' : '把'} {(c.winRate ?? 0).toFixed(0)}%)
               </span>
             ))
           ) : (
