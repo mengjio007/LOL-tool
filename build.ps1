@@ -10,11 +10,11 @@ $upx = if ($upxCmd) { $upxCmd.Source } else { "C:\Users\Administrator\AppData\Lo
 if ($upx -and (Test-Path $upx)) {
     & $upx -9 -f --compress-icons=0 "build\bin\lol-helper-raw.exe" -o "lol-helper.exe"
     Copy-Item "lol-helper.exe" -Destination "build\bin\lol-helper.exe" -Force
-    Copy-Item "lol-helper.exe" -Destination "lol-helper-v2.1.0.exe" -Force
+    Copy-Item "lol-helper.exe" -Destination "lol-helper-v2.1.1.exe" -Force
     Copy-Item "lol-helper.exe" -Destination "lol-helper-v2.0.exe" -Force
 } else {
     Copy-Item "build\bin\lol-helper-raw.exe" -Destination "lol-helper.exe" -Force
-    Copy-Item "build\bin\lol-helper-raw.exe" -Destination "lol-helper-v2.1.0.exe" -Force
+    Copy-Item "build\bin\lol-helper-raw.exe" -Destination "lol-helper-v2.1.1.exe" -Force
     Copy-Item "build\bin\lol-helper-raw.exe" -Destination "lol-helper-v2.0.exe" -Force
 }
 

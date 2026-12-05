@@ -134,7 +134,7 @@ export default function App() {
   const [analysis, setAnalysis] = useState<MatchAnalysisResult | null>(null);
   const [reportText, setReportText] = useState('');
   const [reportMode, setReportMode] = useState<'teammates' | 'summary' | 'streaks'>('teammates');
-  const [appVersion, setAppVersion] = useState('v2.1.0');
+  const [appVersion, setAppVersion] = useState('v2.1.1');
   const [playerNotes, setPlayerNotes] = useState<PlayerNote[]>([]);
   const [editingNote, setEditingNote] = useState<{ puuid: string; summonerName: string; tag: string; note: string } | null>(null);
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null);

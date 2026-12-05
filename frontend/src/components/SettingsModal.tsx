@@ -61,7 +61,7 @@ export function SettingsModal({
   initialTab = 'algoConfig',
   t,
   lang = 'zh',
-  appVersion = 'v2.1.0',
+  appVersion = 'v2.1.1',
   config,
   status,
   onUpdateConfig,
@@ -992,6 +992,23 @@ export function SettingsModal({
           {/* TAB 5: Changelog */}
           {activeTab === 'changelog' && (
             <div className="space-y-3 text-xs">
+              {/* v2.1.1 */}
+              <div className="rounded-xl border border-emerald-400/40 bg-emerald-950/20 p-3.5 space-y-2 shadow-[0_0_14px_rgba(16,185,129,0.12)]">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm text-emerald-300 flex items-center gap-1.5">
+                    <span>v2.1.1 隐藏控制台 lolsh、远程文章库与好友聊天升级</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-400/30">
+                    当前版本
+                  </span>
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-slate-200 text-[11px] leading-relaxed">
+                  <li><strong className="text-emerald-300">设置内隐藏控制台（lolsh）与 GitCode 文章阅读器</strong>：支持 20+ 安全白名单指令，可通过 <code>articles</code> / <code>read</code> 直接浏览远程最新 Markdown 攻略文章。</li>
+                  <li><strong className="text-sky-300">应用内好友聊天增强</strong>：新增总开关、新消息清脆提示音与非房间内温和提示，修复多订阅监听冲突。</li>
+                  <li><strong className="text-amber-300">大乱斗英雄池去重</strong>：过滤无尽狂潮/末日人机 PVE 克隆体，确保全英雄列表纯净唯一。</li>
+                </ul>
+              </div>
+
               {/* v2.1.0 */}
               <div className="rounded-xl border border-cyan-500/60 bg-gradient-to-br from-[#101c38] to-[#091428] p-4 space-y-2 shadow-lg">
                 <div className="flex items-center justify-between">

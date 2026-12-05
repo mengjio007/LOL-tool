@@ -16,7 +16,7 @@ import (
 )
 
 // CurrentVersion is the hardcoded version of this release
-var CurrentVersion = "v2.1.0"
+var CurrentVersion = "v2.1.1"
 
 // Repository configuration
 const (

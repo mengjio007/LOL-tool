@@ -107,7 +107,7 @@ func fetchRepoFile(repoRelPath string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "LOL-Helper/2.1.0")
+	req.Header.Set("User-Agent", "LOL-Helper/2.1.1")
 	req.Header.Set("Accept", "application/json")
 
 	res, err := httpClient.Do(req)
