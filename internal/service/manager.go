@@ -406,6 +406,26 @@ func (m *Manager) listenWebSocket(port int, token string, client *lcu.Client) er
 			}
 		}
 
+		// Real-time ARAM Bench Instant Listener (zero-delay reaction to bench updates!)
+		if evt.Uri == "/lol-champ-select/v1/session" && len(evt.Data) > 0 {
+			cfg := config.Get()
+			if cfg.AramBench.Enabled && len(cfg.AramBench.FavoriteChampions) > 0 {
+				if session, err := lcu.ParseChampSelectBenchSession(evt.Data); err == nil && session != nil && (session.BenchEnabled || len(session.BenchChampionIDs) > 0) {
+					targetID := pickBenchSwapTarget(cfg.AramBench.FavoriteChampions, session.BenchChampionIDs, session.LocalChampionID)
+					if targetID > 0 && cfg.AramBench.AutoSwap {
+						go func(tid int) {
+							if err := client.BenchSwap(tid); err == nil {
+								m.AddLog("success", "[大乱斗秒抢] >>> 事件瞬时秒抢本命英雄成功 (ID: %d)！<<<", tid)
+								if m.eventEmitter != nil {
+									m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": tid})
+								}
+							}
+						}(targetID)
+					}
+				}
+			}
+		}
+
 		// Real-time Friend Chat Message Listener (supports both /messages/{id} and conversation lastMessage updates)
 		if (evt.EventType == "Create" || evt.EventType == "Update") && strings.HasPrefix(evt.Uri, "/lol-chat/v1/conversations/") {
 			if strings.Contains(evt.Uri, "/messages") {
@@ -1078,10 +1098,15 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 	if client == nil {
 		return
 	}
-	ticker := time.NewTicker(550 * time.Millisecond)
+	if cfg := config.Get(); cfg.AramBench.Enabled && len(cfg.AramBench.FavoriteChampions) > 0 {
+		m.AddLog("info", "[大乱斗秒抢] 备选池实时监控已启动（已配置 %d 个本命英雄）", len(cfg.AramBench.FavoriteChampions))
+	}
+
+	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 
 	lastAlerted := 0
+	lastErrLogAt := time.Time{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -1092,22 +1117,27 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 				continue
 			}
 			session, err := client.GetChampSelectBenchSession()
-			if err != nil || session == nil || !session.BenchEnabled {
+			if err != nil || session == nil || (!session.BenchEnabled && len(session.BenchChampionIDs) == 0) {
 				continue
 			}
 			targetID := pickBenchSwapTarget(cfg.AramBench.FavoriteChampions, session.BenchChampionIDs, session.LocalChampionID)
-			if targetID == 0 || targetID == lastAlerted {
+			if targetID == 0 {
 				continue
 			}
 			if cfg.AramBench.AutoSwap {
 				if err := client.BenchSwap(targetID); err == nil {
-					lastAlerted = targetID
-					m.AddLog("success", "[大乱斗秒抢] >>> 已自动从备选池抢到本命英雄 (ID: %d)！<<<", targetID)
-					if m.eventEmitter != nil {
-						m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": targetID})
+					if targetID != lastAlerted {
+						lastAlerted = targetID
+						m.AddLog("success", "[大乱斗秒抢] >>> 已自动从备选池抢到本命英雄 (ID: %d)！<<<", targetID)
+						if m.eventEmitter != nil {
+							m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": targetID})
+						}
 					}
+				} else if time.Since(lastErrLogAt) >= 3*time.Second {
+					lastErrLogAt = time.Now()
+					m.AddLog("warn", "[大乱斗秒抢] 尝试换取英雄 (ID: %d) 暂未成功（可能在冷却或未拥有），持续重试中: %v", targetID, err)
 				}
-			} else {
+			} else if targetID != lastAlerted {
 				lastAlerted = targetID
 				m.AddLog("warn", "[大乱斗提醒] 备选池出现你的本命英雄 (ID: %d)，快手速换取！", targetID)
 			}

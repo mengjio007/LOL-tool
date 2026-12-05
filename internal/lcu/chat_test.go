@@ -36,3 +36,27 @@ func TestSameChatPeer(t *testing.T) {
 		t.Fatalf("expected different peers to return false")
 	}
 }
+
+func TestParseChampSelectBenchSession(t *testing.T) {
+	// Test both benchChampions objects AND benchChampionIds int array (ARAM / ARAM Mayhem)
+	raw := []byte(`{
+		"benchEnabled": false,
+		"localPlayerCellId": 2,
+		"benchChampionIds": [81, 202],
+		"benchChampions": [{"championId": 99}, {"championId": 81}],
+		"myTeam": [{"cellId": 1, "championId": 10}, {"cellId": 2, "championId": 51}]
+	}`)
+	sess, err := ParseChampSelectBenchSession(raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !sess.BenchEnabled {
+		t.Fatalf("expected BenchEnabled=true when bench IDs are present")
+	}
+	if sess.LocalChampionID != 51 {
+		t.Fatalf("expected LocalChampionID=51, got %d", sess.LocalChampionID)
+	}
+	if len(sess.BenchChampionIDs) != 3 {
+		t.Fatalf("expected 3 deduplicated bench IDs, got %+v", sess.BenchChampionIDs)
+	}
+}

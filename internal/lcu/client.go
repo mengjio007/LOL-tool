@@ -248,16 +248,12 @@ type ChampSelectBenchSession struct {
 	LocalChampionID   int   `json:"localChampionId"`
 }
 
-// GetChampSelectBenchSession reads the active champ select bench state (for ARAM auto-swap)
-func (c *Client) GetChampSelectBenchSession() (*ChampSelectBenchSession, error) {
-	status, body, err := c.Request(http.MethodGet, "/lol-champ-select/v1/session", nil)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("获取选人状态失败 (HTTP %d): %w", status, err)
-	}
-
+// ParseChampSelectBenchSession parses /lol-champ-select/v1/session supporting both benchChampions and benchChampionIds
+func ParseChampSelectBenchSession(body []byte) (*ChampSelectBenchSession, error) {
 	var raw struct {
 		BenchEnabled     bool  `json:"benchEnabled"`
 		LocalPlayerCell  int64 `json:"localPlayerCellId"`
+		BenchChampionIDs []int `json:"benchChampionIds"`
 		BenchChampions   []struct {
 			ChampionID int `json:"championId"`
 		} `json:"benchChampions"`
@@ -270,14 +266,24 @@ func (c *Client) GetChampSelectBenchSession() (*ChampSelectBenchSession, error) 
 		return nil, err
 	}
 
-	res := &ChampSelectBenchSession{
-		BenchEnabled:     raw.BenchEnabled,
-		BenchChampionIDs: make([]int, 0, len(raw.BenchChampions)),
-	}
+	seen := make(map[int]bool)
+	ids := make([]int, 0, len(raw.BenchChampions)+len(raw.BenchChampionIDs))
 	for _, bc := range raw.BenchChampions {
-		if bc.ChampionID > 0 {
-			res.BenchChampionIDs = append(res.BenchChampionIDs, bc.ChampionID)
+		if bc.ChampionID > 0 && !seen[bc.ChampionID] {
+			seen[bc.ChampionID] = true
+			ids = append(ids, bc.ChampionID)
 		}
+	}
+	for _, cid := range raw.BenchChampionIDs {
+		if cid > 0 && !seen[cid] {
+			seen[cid] = true
+			ids = append(ids, cid)
+		}
+	}
+
+	res := &ChampSelectBenchSession{
+		BenchEnabled:     raw.BenchEnabled || len(ids) > 0,
+		BenchChampionIDs: ids,
 	}
 	for _, m := range raw.MyTeam {
 		if m.CellID == raw.LocalPlayerCell {
@@ -288,6 +294,15 @@ func (c *Client) GetChampSelectBenchSession() (*ChampSelectBenchSession, error) 
 	return res, nil
 }
 
+// GetChampSelectBenchSession reads the active champ select bench state (for ARAM auto-swap)
+func (c *Client) GetChampSelectBenchSession() (*ChampSelectBenchSession, error) {
+	status, body, err := c.Request(http.MethodGet, "/lol-champ-select/v1/session", nil)
+	if err != nil || status != http.StatusOK {
+		return nil, fmt.Errorf("获取选人状态失败 (HTTP %d): %w", status, err)
+	}
+	return ParseChampSelectBenchSession(body)
+}
+
 // BenchSwap swaps local player's champion with a champion on the ARAM bench
 func (c *Client) BenchSwap(championID int) error {
 	endpoint := fmt.Sprintf("/lol-champ-select/v1/session/bench/swap/%d", championID)
@@ -295,7 +310,7 @@ func (c *Client) BenchSwap(championID int) error {
 	if err != nil {
 		return err
 	}
-	if status != http.StatusOK && status != http.StatusNoContent {
+	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent {
 		return fmt.Errorf("备选池交换失败 (HTTP %d): %s", status, string(body))
 	}
 	return nil
