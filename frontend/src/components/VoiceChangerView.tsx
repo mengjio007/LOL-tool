@@ -32,8 +32,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const recorderStopRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const [selectedId, setSelectedId] = useState<VoicePresetId>('female');
-  const [semitones, setSemitones] = useState<number>(5.2);
-  const [formant, setFormant] = useState<number>(2.6);
+  const [semitones, setSemitones] = useState<number>(6.5);
+  const [formant, setFormant] = useState<number>(3.6);
   const [volume, setVolume] = useState<number>(95);
   const [isLive, setIsLive] = useState(false);
   const [monitorOn, setMonitorOn] = useState(true);
