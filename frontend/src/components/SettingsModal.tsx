@@ -61,7 +61,7 @@ export function SettingsModal({
   initialTab = 'algoConfig',
   t,
   lang = 'zh',
-  appVersion = 'v2.1.1',
+  appVersion = 'v2.1.2',
   config,
   status,
   onUpdateConfig,
@@ -992,6 +992,23 @@ export function SettingsModal({
           {/* TAB 5: Changelog */}
           {activeTab === 'changelog' && (
             <div className="space-y-3 text-xs">
+              {/* v2.1.2 */}
+              <div className="rounded-xl border border-emerald-400/40 bg-emerald-950/20 p-3.5 space-y-2 shadow-[0_0_14px_rgba(16,185,129,0.12)]">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm text-emerald-300 flex items-center gap-1.5">
+                    <span>v2.1.2 大乱斗秒抢彻底修复 + 拖拽排序 · 专业变声与整活音效板</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-400/30">
+                    当前版本
+                  </span>
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-slate-200 text-[11px] leading-relaxed">
+                  <li><strong className="text-emerald-300">大乱斗备选池秒抢全面修复</strong>：同时兼容新版 <code>benchChampionIds</code> 与 <code>benchChampions</code>，升级 WebSocket 瞬时秒抢 + 250ms 冷却期重试，并支持<strong>拖拽自由排序</strong>与<strong>一键置顶 #1</strong>。</li>
+                  <li><strong className="text-sky-300">实时变声器 & 开黑整活音效板</strong>：接入 Signalsmith Stretch WASM 频域声码器（音高/共振峰/胸腔低切/混响/三段 EQ + 循环试听），内置 6 个开黑音效并支持导入本地 <code>.mp3/.wav</code> 切片同通道输出。</li>
+                  <li><strong className="text-amber-300">控制台隐藏彩蛋</strong>：在 <code>lolsh &gt;</code> 中新增全屏 Canvas 礼花庆祝彩蛋。</li>
+                </ul>
+              </div>
+
               {/* v2.1.1 */}
               <div className="rounded-xl border border-emerald-400/40 bg-emerald-950/20 p-3.5 space-y-2 shadow-[0_0_14px_rgba(16,185,129,0.12)]">
                 <div className="flex items-center justify-between">

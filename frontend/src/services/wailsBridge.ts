@@ -649,7 +649,7 @@ export const WailsBridge = {
     if (window.go?.main?.App?.GetAppVersion) {
       return await window.go.main.App.GetAppVersion();
     }
-    return 'v2.1.1';
+    return 'v2.1.2';
   },
 
   async getPlayerNotes(): Promise<PlayerNote[]> {
