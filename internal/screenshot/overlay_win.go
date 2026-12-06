@@ -300,7 +300,7 @@ func overlayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	overlayMu.Unlock()
 
 	if sess == nil || sess.hwnd != hwnd {
-		ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+		ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
 		return ret
 	}
 
@@ -454,7 +454,7 @@ func overlayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	}
 
-	ret, _, _ := procDefWindowProcW.Call(hwnd, msg, wParam, lParam)
+	ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
 	return ret
 }
 
