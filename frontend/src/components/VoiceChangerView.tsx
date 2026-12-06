@@ -867,11 +867,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               <select
                 value={selectedInput}
                 onChange={(e) => setSelectedInput(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg surface-inset text-xs text-slate-200 focus:outline-none"
+                className="w-full px-2.5 py-1.5 rounded-lg surface-inset text-xs text-slate-100 bg-[#181b22] focus:outline-none"
               >
-                <option value="">{isEn ? 'System Default Mic' : '系统默认麦克风'}</option>
+                <option value="" className="bg-[#181b22] text-slate-100">
+                  {isEn ? 'System Default Mic' : '系统默认麦克风'}
+                </option>
                 {inputs.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
+                  <option key={d.deviceId} value={d.deviceId} className="bg-[#181b22] text-slate-100">
                     {d.label}
                   </option>
                 ))}
@@ -879,7 +881,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             </div>
             <div className="space-y-1">
               <label className="text-[10px] text-slate-400">
-                {isEn ? 'Output Device (Select CABLE Input for teammates)' : '输出设备（选 CABLE Input 即可发给队友）'}
+                {isEn ? 'Output Device (Select CABLE Input for teammates)' : '输出设备（选虚拟声卡即可发给队友，耳返自动走耳机）'}
               </label>
               <select
                 value={selectedOutput}
@@ -888,11 +890,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   setSelectedOutput(id);
                   await getEngine().setOutputDevice(id);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg surface-inset text-xs text-slate-200 focus:outline-none"
+                className="w-full px-2.5 py-1.5 rounded-lg surface-inset text-xs text-slate-100 bg-[#181b22] focus:outline-none"
               >
-                <option value="">{isEn ? 'System Default Speaker' : '系统默认扬声器/耳机'}</option>
+                <option value="" className="bg-[#181b22] text-slate-100">
+                  {isEn ? 'System Default Speaker' : '系统默认扬声器/耳机'}
+                </option>
                 {outputs.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
+                  <option key={d.deviceId} value={d.deviceId} className="bg-[#181b22] text-slate-100">
                     {d.label}
                   </option>
                 ))}

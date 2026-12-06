@@ -200,7 +200,9 @@ export class VoiceChangerEngine {
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private destNode: MediaStreamAudioDestinationNode | null = null;
-  private audioEl: HTMLAudioElement | null = null;
+  private audioEl: HTMLAudioElement | null = null; // Main output (virtual cable / selected output device, never muted by monitor toggle)
+  private monitorEl: HTMLAudioElement | null = null; // Dedicated headphone monitor (always default speaker, controlled by monitor toggle)
+  private monitorEnabled = true;
 
   // Playback test clip & soundboard state
   private activeClipSource: AudioBufferSourceNode | null = null;
@@ -346,8 +348,14 @@ export class VoiceChangerEngine {
       this.audioEl.autoplay = true;
       this.audioEl.srcObject = this.destNode.stream;
     }
+    if (!this.monitorEl) {
+      this.monitorEl = document.createElement('audio');
+      this.monitorEl.autoplay = true;
+      this.monitorEl.srcObject = this.destNode.stream;
+    }
 
     this.applyDSPParams();
+    this.syncOutputRouting();
   }
 
   setPreset(preset: VoicePreset) {
@@ -395,6 +403,20 @@ export class VoiceChangerEngine {
     }
   }
 
+  private syncOutputRouting() {
+    const hasCustomOutput = Boolean(this.outputDeviceId && this.outputDeviceId !== 'default');
+    if (this.audioEl) {
+      // If routing to a virtual cable / custom device, NEVER mute main output (so teammates always hear you!)
+      // If using default speaker directly, main output respects monitorEnabled so toggling monitor off silences speaker.
+      this.audioEl.muted = hasCustomOutput ? false : !this.monitorEnabled;
+    }
+    if (this.monitorEl) {
+      // Dedicated headphone monitor only activates when main output is routed to another device (e.g. VB-Cable / NetEase Virtual Audio)
+      // so you hear yourself in headphones without double-audio echo!
+      this.monitorEl.muted = hasCustomOutput ? !this.monitorEnabled : true;
+    }
+  }
+
   async setOutputDevice(deviceId: string) {
     this.outputDeviceId = deviceId;
     if (this.audioEl && typeof (this.audioEl as any).setSinkId === 'function') {
@@ -404,6 +426,7 @@ export class VoiceChangerEngine {
         // Fallback to default device
       }
     }
+    this.syncOutputRouting();
   }
 
   private applyDSPParams() {
@@ -473,19 +496,22 @@ export class VoiceChangerEngine {
     if (this.inputBus) {
       this.micSource.connect(this.inputBus);
     }
+    this.monitorEnabled = monitorOutput;
+    if (this.outputDeviceId) {
+      await this.setOutputDevice(this.outputDeviceId);
+    }
+    this.syncOutputRouting();
     if (this.audioEl) {
-      this.audioEl.muted = !monitorOutput;
-      if (this.outputDeviceId) {
-        await this.setOutputDevice(this.outputDeviceId);
-      }
       await this.audioEl.play().catch(() => {});
+    }
+    if (this.monitorEl) {
+      await this.monitorEl.play().catch(() => {});
     }
   }
 
   setMonitorMuted(muted: boolean) {
-    if (this.audioEl) {
-      this.audioEl.muted = muted;
-    }
+    this.monitorEnabled = !muted;
+    this.syncOutputRouting();
   }
 
   stopLive() {
@@ -575,12 +601,15 @@ export class VoiceChangerEngine {
     if (this.inputBus) {
       src.connect(this.inputBus);
     }
+    if (this.outputDeviceId) {
+      await this.setOutputDevice(this.outputDeviceId);
+    }
+    this.syncOutputRouting();
     if (this.audioEl) {
-      this.audioEl.muted = false;
-      if (this.outputDeviceId) {
-        await this.setOutputDevice(this.outputDeviceId);
-      }
       await this.audioEl.play().catch(() => {});
+    }
+    if (this.monitorEl) {
+      await this.monitorEl.play().catch(() => {});
     }
     src.onended = () => {
       if (this.activeClipSource === src) {
@@ -663,12 +692,15 @@ export class VoiceChangerEngine {
   async playBuiltInMeme(kind: 'question' | 'airhorn' | 'sad' | 'alert' | 'cheer' | 'bonk'): Promise<void> {
     const ctx = await this.ensureContext();
     if (!this.masterGain) return;
+    if (this.outputDeviceId) {
+      await this.setOutputDevice(this.outputDeviceId);
+    }
+    this.syncOutputRouting();
     if (this.audioEl) {
-      this.audioEl.muted = false;
-      if (this.outputDeviceId) {
-        await this.setOutputDevice(this.outputDeviceId);
-      }
       await this.audioEl.play().catch(() => {});
+    }
+    if (this.monitorEl) {
+      await this.monitorEl.play().catch(() => {});
     }
 
     const now = ctx.currentTime;
