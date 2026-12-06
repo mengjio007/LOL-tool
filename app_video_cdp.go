@@ -10,6 +10,15 @@ var (
 	procIsWindowWin32      = syscall.NewLazyDLL("user32.dll").NewProc("IsWindow")
 	procGetParentWin32     = syscall.NewLazyDLL("user32.dll").NewProc("GetParent")
 	procGetWindowRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetWindowRect")
+	procFindWindowExW      = syscall.NewLazyDLL("user32.dll").NewProc("FindWindowExW")
+	procGetDpiForWindow    = syscall.NewLazyDLL("user32.dll").NewProc("GetDpiForWindow")
+)
+
+const (
+	wmMouseMoveWin32   = 0x0200
+	wmLButtonDownWin32 = 0x0201
+	wmLButtonUpWin32   = 0x0202
+	mkLButtonWin32     = 0x0001
 )
 
 type winRect32 struct {
@@ -85,4 +94,35 @@ func pinSingleWindowTopmost(hwnd uintptr, x, y, w, h int, firstCenter bool) {
 	} else {
 		procSetWindowPos.Call(hwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpShowWindow)
 	}
+}
+
+// clickDouyinRecommendTab 向抖音网页小窗的渲染子窗口后台投递一次点击（不移动真实鼠标），
+// 自动点击左侧导航栏第二个按钮「推荐」，解决抖音网页版冷启动强行落到「精选」的问题。
+func clickDouyinRecommendTab(mainHWND uintptr) {
+	if !isWindowValid(mainHWND) {
+		return
+	}
+	// 优先定位 Chromium 渲染子窗口 Chrome_RenderWidgetHostHWND，确保网页直接收到点击事件
+	clsPtr, _ := syscall.UTF16PtrFromString("Chrome_RenderWidgetHostHWND")
+	targetHWND, _, _ := procFindWindowExW.Call(mainHWND, 0, uintptr(unsafe.Pointer(clsPtr)), 0)
+	if targetHWND == 0 {
+		targetHWND = mainHWND
+	}
+
+	// 读取窗口真实 DPI（兼容 100% / 125% / 150% / 200% 系统缩放）
+	scale := 1.0
+	if procGetDpiForWindow.Find() == nil {
+		if dpi, _, _ := procGetDpiForWindow.Call(mainHWND); dpi >= 96 && dpi <= 384 {
+			scale = float64(dpi) / 96.0
+		}
+	}
+
+	// 抖音网页版左侧导航栏第 2 项「推荐」在 100% DPI 客户区坐标约 (68, 130)
+	clickX := int(68.0 * scale)
+	clickY := int(130.0 * scale)
+	lParam := uintptr((clickY << 16) | (clickX & 0xFFFF))
+
+	procPostMessageW.Call(targetHWND, wmMouseMoveWin32, 0, lParam)
+	procPostMessageW.Call(targetHWND, wmLButtonDownWin32, mkLButtonWin32, lParam)
+	procPostMessageW.Call(targetHWND, wmLButtonUpWin32, 0, lParam)
 }

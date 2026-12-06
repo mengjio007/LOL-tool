@@ -891,7 +891,7 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 	}
 
 	// 异步通过差集捕获新弹出的 --app 小窗，并仅对该单个窗口维持居中置顶
-	go func(before map[uintptr]bool, sid uint32, x, y, w, h int) {
+	go func(before map[uintptr]bool, sid uint32, pKey string, x, y, w, h int) {
 		var hwnd uintptr
 		deadline := time.Now().Add(6 * time.Second)
 		for time.Now().Before(deadline) {
@@ -909,6 +909,18 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 				}
 				a.douyinMutex.Unlock()
 				pinSingleWindowTopmost(hwnd, x, y, w, h, true)
+				// 若是抖音平台：等待首屏导航栏渲染后，后台自动模拟点击左侧「推荐」（不移动真实鼠标）
+				if pKey == "douyin" {
+					go func(hWin uintptr, sID uint32) {
+						time.Sleep(1800 * time.Millisecond)
+						a.douyinMutex.Lock()
+						ok := (a.webVideoPID == sID && a.webVideoHWND == hWin && a.webVideoVisible)
+						a.douyinMutex.Unlock()
+						if ok {
+							clickDouyinRecommendTab(hWin)
+						}
+					}(hwnd, sid)
+				}
 				break
 			}
 			time.Sleep(120 * time.Millisecond)
@@ -937,7 +949,7 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 			}
 			pinSingleWindowTopmost(hwnd, x, y, w, h, false)
 		}
-	}(beforeWins, sessionID, posX, posY, platform.WindowWidth, platform.WindowHeight)
+	}(beforeWins, sessionID, platform.Key, posX, posY, platform.WindowWidth, platform.WindowHeight)
 
 	return nil
 }
