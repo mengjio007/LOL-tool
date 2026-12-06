@@ -80,6 +80,12 @@ type GamesHubConfig struct {
 	Cs2CfgDir           string   `json:"cs2CfgDir"`           // CS2 cfg 目录路径
 }
 
+type ScreenshotConfig struct {
+	Enabled             bool   `json:"enabled"`             // 是否启用全局截图快捷键
+	Hotkey              string `json:"hotkey"`              // 默认 "Alt+A"，冲突时静默失效
+	HideWindowOnCapture bool   `json:"hideWindowOnCapture"` // 截图时自动隐藏主窗口
+}
+
 type Config struct {
 	AutoAccept     bool             `json:"autoAccept"`
 	AcceptDelayMs  int              `json:"acceptDelayMs"`
@@ -100,6 +106,7 @@ type Config struct {
 	Wellness       WellnessConfig   `json:"wellness"`
 	FriendChat     FriendChatConfig `json:"friendChat"`
 	GamesHub       GamesHubConfig   `json:"gamesHub"`
+	Screenshot     ScreenshotConfig `json:"screenshot"`
 }
 
 var (
@@ -176,6 +183,12 @@ var (
 		Cs2CfgDir:           "",
 	}
 
+	DefaultScreenshot = ScreenshotConfig{
+		Enabled:             true,
+		Hotkey:              "Alt+A",
+		HideWindowOnCapture: true,
+	}
+
 	defaultConfig = Config{
 		AutoAccept:     true,
 		AcceptDelayMs:  800,
@@ -196,6 +209,7 @@ var (
 		Wellness:       DefaultWellness,
 		FriendChat:     DefaultFriendChat,
 		GamesHub:       DefaultGamesHub,
+		Screenshot:     DefaultScreenshot,
 	}
 	cfgMu      sync.RWMutex
 	saveMu     sync.Mutex
@@ -272,6 +286,9 @@ func Normalize(cfg *Config) {
 	}
 	if cfg.GamesHub.Cs2GsiPort <= 0 || cfg.GamesHub.Cs2GsiPort > 65535 {
 		cfg.GamesHub.Cs2GsiPort = DefaultGamesHub.Cs2GsiPort
+	}
+	if cfg.Screenshot.Hotkey == "" {
+		cfg.Screenshot = DefaultScreenshot
 	}
 }
 

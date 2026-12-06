@@ -9,6 +9,7 @@ import {
   defaultWellnessConfig,
   defaultFriendChatConfig,
   defaultGamesHubConfig,
+  defaultScreenshotConfig,
 } from './services/wailsBridge';
 import type {
   Config,
@@ -25,6 +26,9 @@ import type {
   RunningGameInfo,
   CS2LiveState,
   GamesHubConfig,
+  ScreenshotConfig,
+  ScreenshotCaptureResult,
+  ScreenshotHotkeyStatus,
 } from './services/wailsBridge';
 import {
   Zap,
@@ -75,6 +79,7 @@ import {
   Archive,
   FileText,
   Home,
+  Camera,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -88,6 +93,8 @@ import { SingleplayerHubView } from './components/games/SingleplayerHubView';
 import { PubgView } from './components/games/PubgView';
 import { Cs2View } from './components/games/Cs2View';
 import { Ow2View } from './components/games/Ow2View';
+import { ScreenshotOverlay } from './components/ScreenshotOverlay';
+import { ScreenshotToolView } from './components/games/ScreenshotToolView';
 import type { DeathInfo, VideoPlatform, PlayerNote } from './services/wailsBridge';
 import { generateAndCopyShareCard } from './utils/shareCardCanvas';
 import { playGameEventSound, playChatNotificationSound } from './utils/soundEngine';
@@ -123,6 +130,7 @@ export default function App() {
     | 'sp_mods'
     | 'sp_saves'
     | 'sp_notes'
+    | 'screenshot'
     | 'companion'
     | 'voice';
 
@@ -152,6 +160,14 @@ export default function App() {
     updatedAt: '',
   });
   const [activeTab, setActiveTab] = useState<AppTab>('automation');
+  const [screenshotCapture, setScreenshotCapture] = useState<ScreenshotCaptureResult | null>(null);
+  const [screenshotHotkeyStatus, setScreenshotHotkeyStatus] = useState<ScreenshotHotkeyStatus>({
+    enabled: true,
+    hotkey: 'Alt+A',
+    registered: false,
+    conflict: false,
+    message: '',
+  });
   const [isVoiceLive, setIsVoiceLive] = useState(false);
   const [teamFilter, setTeamFilter] = useState<'all' | 'blue' | 'red'>('all');
   const [isRefreshingAnalysis, setIsRefreshingAnalysis] = useState(false);
@@ -191,6 +207,7 @@ export default function App() {
     soundPack: defaultSoundPackConfig,
     wellness: defaultWellnessConfig,
     gamesHub: defaultGamesHubConfig,
+    screenshot: defaultScreenshotConfig,
   });
 
   const [status, setStatus] = useState<ServiceStatus>({
@@ -418,6 +435,26 @@ export default function App() {
     const cur = config.gamesHub || defaultGamesHubConfig;
     updateConfig({ gamesHub: { ...cur, ...patch } });
   };
+
+  const handleUpdateScreenshotConfig = (patch: Partial<ScreenshotConfig>) => {
+    const cur = config.screenshot || defaultScreenshotConfig;
+    updateConfig({ screenshot: { ...cur, ...patch } });
+  };
+
+  // Global screenshot hotkey & capture listener
+  useEffect(() => {
+    WailsBridge.getScreenshotHotkeyStatus().then(setScreenshotHotkeyStatus);
+    const unsubCap = WailsBridge.onScreenshotCaptured((res) => {
+      setScreenshotCapture(res);
+    });
+    const unsubStatus = WailsBridge.onScreenshotHotkeyStatus((st) => {
+      setScreenshotHotkeyStatus(st);
+    });
+    return () => {
+      unsubCap();
+      unsubStatus();
+    };
+  }, []);
 
   // Load platforms from SQLite on video tab visit
   useEffect(() => {
@@ -931,6 +968,21 @@ export default function App() {
 
   const phaseInfo = getPhaseDisplay(status.phase);
 
+  // Fullscreen Screenshot & Annotation Mode
+  if (screenshotCapture) {
+    return (
+      <ScreenshotOverlay
+        capture={screenshotCapture}
+        lang={lang}
+        onClose={() => setScreenshotCapture(null)}
+        onActionFeedback={(msg) => {
+          setUpdateToast({ type: 'success', msg });
+          setTimeout(() => setUpdateToast(null), 3000);
+        }}
+      />
+    );
+  }
+
   // 2.0 In-Game Mini Overlay Bar Mode
   if (isMiniMode) {
     return (
@@ -989,6 +1041,8 @@ export default function App() {
       ? (lang === 'en' ? 'Save Snapshots' : '单机存档快照管理')
       : activeTab === 'sp_notes'
       ? (lang === 'en' ? 'Notes & Paths' : '单机笔记与路径')
+      : activeTab === 'screenshot'
+      ? (lang === 'en' ? 'Screenshot & Pin' : '快捷截图与贴图')
       : activeTab === 'companion'
       ? (lang === 'en' ? 'Desktop Companion' : '桌面伴侣')
       : (lang === 'en' ? 'Voice Changer' : '实时变声器');
@@ -1056,6 +1110,12 @@ export default function App() {
     icon: React.ComponentType<{ className?: string }>;
     badge?: boolean;
   }> = [
+    {
+      id: 'screenshot',
+      label: lang === 'en' ? 'Screenshot & Pin' : '截图与贴图',
+      icon: Camera,
+      badge: screenshotHotkeyStatus.registered,
+    },
     { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive },
     {
       id: 'companion',
@@ -1434,6 +1494,17 @@ export default function App() {
             )}
 
             <button
+              onClick={() => WailsBridge.startScreenshotCapture()}
+              title={
+                lang === 'en'
+                  ? `Screenshot (${screenshotHotkeyStatus.hotkey || 'Alt+A'})`
+                  : `快捷截图 (${screenshotHotkeyStatus.hotkey || 'Alt+A'})`
+              }
+              className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
+            <button
               onClick={toggleAlwaysOnTop}
               title={config.alwaysOnTop ? t.unpin : t.alwaysOnTop}
               className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
@@ -1584,6 +1655,17 @@ export default function App() {
             lang={lang}
             subTab={activeTab === 'sp_mods' ? 'mods' : activeTab === 'sp_saves' ? 'saves' : 'notes'}
             onChangeSubTab={(sub) => setActiveTab(sub === 'mods' ? 'sp_mods' : sub === 'saves' ? 'sp_saves' : 'sp_notes')}
+          />
+        )}
+
+        {activeTab === 'screenshot' && (
+          <ScreenshotToolView
+            lang={lang}
+            config={config.screenshot || defaultScreenshotConfig}
+            hotkeyStatus={screenshotHotkeyStatus}
+            onStartCapture={() => WailsBridge.startScreenshotCapture()}
+            onUpdateConfig={handleUpdateScreenshotConfig}
+            onHotkeyStatusChange={setScreenshotHotkeyStatus}
           />
         )}
 

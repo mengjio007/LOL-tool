@@ -95,6 +95,26 @@ export interface GamesHubConfig {
   cs2CfgDir: string;
 }
 
+export interface ScreenshotConfig {
+  enabled: boolean;
+  hotkey: string;
+  hideWindowOnCapture: boolean;
+}
+
+export interface ScreenshotCaptureResult {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface ScreenshotHotkeyStatus {
+  enabled: boolean;
+  hotkey: string;
+  registered: boolean;
+  conflict: boolean;
+  message: string;
+}
+
 export interface RunningGameInfo {
   moduleId: string;
   displayName: string;
@@ -331,6 +351,7 @@ export interface Config {
   wellness?: WellnessConfig;
   friendChat?: FriendChatConfig;
   gamesHub?: GamesHubConfig;
+  screenshot?: ScreenshotConfig;
 }
 
 export interface DeathInfo {
@@ -519,6 +540,12 @@ export const defaultGamesHubConfig: GamesHubConfig = {
   cs2CfgDir: '',
 };
 
+export const defaultScreenshotConfig: ScreenshotConfig = {
+  enabled: true,
+  hotkey: 'Alt+A',
+  hideWindowOnCapture: true,
+};
+
 // Safely access Wails runtime and bound methods
 declare global {
   interface Window {
@@ -608,6 +635,16 @@ declare global {
           SaveCS2Crosshair: (c: CS2Crosshair) => Promise<CS2Crosshair>;
           DeleteCS2Crosshair: (id: number) => Promise<void>;
           QueryOW2Player: (battleTag: string) => Promise<OW2PlayerSummary>;
+          // Screenshot & Pin bindings
+          GetScreenshotHotkeyStatus: () => Promise<ScreenshotHotkeyStatus>;
+          UpdateScreenshotHotkey: (enabled: boolean, hotkey: string) => Promise<ScreenshotHotkeyStatus>;
+          StartScreenshotCapture: () => Promise<ScreenshotCaptureResult>;
+          FinishScreenshotSession: () => Promise<void>;
+          CopyScreenshotToClipboard: (dataURL: string) => Promise<void>;
+          SaveScreenshotToFile: (dataURL: string) => Promise<string>;
+          PinScreenshotToScreen: (dataURL: string, x: number, y: number) => Promise<void>;
+          GetPinnedScreenshotCount: () => Promise<number>;
+          CloseAllPinnedScreenshots: () => Promise<void>;
         };
       };
     };
@@ -664,6 +701,7 @@ export const WailsBridge = {
         wellness: cfg.wellness || defaultWellnessConfig,
         friendChat: cfg.friendChat || defaultFriendChatConfig,
         gamesHub: cfg.gamesHub || defaultGamesHubConfig,
+        screenshot: cfg.screenshot || defaultScreenshotConfig,
       };
     }
     return {
@@ -1364,5 +1402,77 @@ export const WailsBridge = {
       return await window.go.main.App.QueryOW2Player(battleTag);
     }
     throw new Error('Wails runtime unavailable');
+  },
+
+  // --- Screenshot & Pin methods ---
+  async getScreenshotHotkeyStatus(): Promise<ScreenshotHotkeyStatus> {
+    if (window.go?.main?.App?.GetScreenshotHotkeyStatus) {
+      return await window.go.main.App.GetScreenshotHotkeyStatus();
+    }
+    return { enabled: true, hotkey: 'Alt+A', registered: false, conflict: false, message: '' };
+  },
+
+  async updateScreenshotHotkey(enabled: boolean, hotkey: string): Promise<ScreenshotHotkeyStatus> {
+    if (window.go?.main?.App?.UpdateScreenshotHotkey) {
+      return await window.go.main.App.UpdateScreenshotHotkey(enabled, hotkey);
+    }
+    return { enabled, hotkey, registered: false, conflict: false, message: '' };
+  },
+
+  async startScreenshotCapture(): Promise<ScreenshotCaptureResult | null> {
+    if (window.go?.main?.App?.StartScreenshotCapture) {
+      return await window.go.main.App.StartScreenshotCapture();
+    }
+    return null;
+  },
+
+  async finishScreenshotSession(): Promise<void> {
+    if (window.go?.main?.App?.FinishScreenshotSession) {
+      await window.go.main.App.FinishScreenshotSession();
+    }
+  },
+
+  async copyScreenshotToClipboard(dataURL: string): Promise<void> {
+    if (window.go?.main?.App?.CopyScreenshotToClipboard) {
+      await window.go.main.App.CopyScreenshotToClipboard(dataURL);
+    }
+  },
+
+  async saveScreenshotToFile(dataURL: string): Promise<string> {
+    if (window.go?.main?.App?.SaveScreenshotToFile) {
+      return (await window.go.main.App.SaveScreenshotToFile(dataURL)) || '';
+    }
+    return '';
+  },
+
+  async pinScreenshotToScreen(dataURL: string, x: number, y: number): Promise<void> {
+    if (window.go?.main?.App?.PinScreenshotToScreen) {
+      await window.go.main.App.PinScreenshotToScreen(dataURL, x, y);
+    }
+  },
+
+  async getPinnedScreenshotCount(): Promise<number> {
+    if (window.go?.main?.App?.GetPinnedScreenshotCount) {
+      return await window.go.main.App.GetPinnedScreenshotCount();
+    }
+    return 0;
+  },
+
+  async closeAllPinnedScreenshots(): Promise<void> {
+    if (window.go?.main?.App?.CloseAllPinnedScreenshots) {
+      await window.go.main.App.CloseAllPinnedScreenshots();
+    }
+  },
+
+  onScreenshotCaptured(callback: (res: ScreenshotCaptureResult) => void): () => void {
+    return subscribeWailsEvent('screenshot:captured', (res: ScreenshotCaptureResult) => {
+      if (res) callback(res);
+    });
+  },
+
+  onScreenshotHotkeyStatus(callback: (st: ScreenshotHotkeyStatus) => void): () => void {
+    return subscribeWailsEvent('screenshot:hotkey_status', (st: ScreenshotHotkeyStatus) => {
+      if (st) callback(st);
+    });
   },
 };

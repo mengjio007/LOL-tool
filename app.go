@@ -21,6 +21,7 @@ import (
 	"lol/internal/games"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
+	"lol/internal/screenshot"
 	"lol/internal/service"
 	"lol/internal/sysmon"
 	"lol/internal/updater"
@@ -32,9 +33,13 @@ import (
 type App struct {
 	ctx         context.Context
 	manager     *service.Manager
-	gameWatcher *games.Watcher
-	cs2GSI      *games.CS2GSIServer
-	douyinCmd   *exec.Cmd
+	gameWatcher       *games.Watcher
+	cs2GSI            *games.CS2GSIServer
+	screenshotHotkey  *screenshot.HotkeyManager
+	screenshotMu      sync.Mutex
+	screenshotActive  bool
+	preCaptureState   preCaptureWindowState
+	douyinCmd         *exec.Cmd
 	douyinMutex sync.Mutex
 }
 
@@ -73,11 +78,13 @@ func (a *App) startup(ctx context.Context) {
 	})
 	a.manager.Start()
 	a.startGamesHub()
+	a.startScreenshotService()
 }
 
 // shutdown is called when the app stops
 func (a *App) shutdown(ctx context.Context) {
 	_ = a.CloseWebVideoWindow()
+	a.stopScreenshotService()
 	a.stopGamesHub()
 	if store := db.GetStore(); store != nil {
 		_ = store.Close()
