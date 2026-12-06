@@ -44,6 +44,8 @@ type App struct {
 	webVideoVisible     bool
 	webVideoPort        int
 	webVideoPlatformKey string
+	webVideoHWND        uintptr
+	webVideoPID         uint32
 }
 
 // NewApp creates a new App application struct
@@ -830,10 +832,11 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		posY = 0
 	}
 
-	// 若已有后台保活进程且平台一致：毫秒级唤醒并自动取消静音续播，免冷启动！
-	if a.douyinCmd != nil && a.douyinCmd.Process != nil {
+	// 若已有后台保活窗口且平台一致：毫秒级唤醒并自动取消静音续播，免冷启动！
+	if a.webVideoPID != 0 || isWindowValid(a.webVideoHWND) {
 		if a.webVideoPlatformKey == platform.Key {
-			if setProcessTreeWindowsVisibility(uint32(a.douyinCmd.Process.Pid), true, posX, posY, platform.WindowWidth, platform.WindowHeight) {
+			if hwnd, ok := setVideoWindowVisibility(a.webVideoHWND, a.webVideoPID, true, posX, posY, platform.WindowWidth, platform.WindowHeight); ok {
+				a.webVideoHWND = hwnd
 				a.webVideoVisible = true
 				port := a.webVideoPort
 				go cdpEvalMedia(port, false)
@@ -898,22 +901,47 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 	a.webVideoVisible = true
 	a.webVideoPort = cdpPort
 	a.webVideoPlatformKey = platform.Key
+	a.webVideoPID = uint32(cmd.Process.Pid)
+	a.webVideoHWND = 0
 
 	// 记录到 SQLite 历史记录
 	if store != nil {
 		_ = store.RecordHistory(platform.Key, "launch", "Champion", 0)
 	}
 
-	// 启动后台持续置顶维护（仅在可见状态下置顶，隐藏保活期间零打扰、零开销）
+	// 启动后台持续置顶维护（首次发现 Chrome_WidgetWin_1 时缓存 HWND；隐藏保活期间跳过置顶）
 	go func(pid, x, y, w, h int) {
 		ticker := time.NewTicker(350 * time.Millisecond)
 		defer ticker.Stop()
 		for range ticker.C {
 			a.douyinMutex.Lock()
-			running := (a.douyinCmd != nil && a.douyinCmd.Process != nil && a.douyinCmd.Process.Pid == pid)
+			sameSession := (a.webVideoPID == uint32(pid))
 			visible := a.webVideoVisible
+			cached := a.webVideoHWND
 			a.douyinMutex.Unlock()
-			if !running {
+			if !sameSession {
+				break
+			}
+			if cached == 0 {
+				if wins := findChromeAppWindowsByPID(uint32(pid)); len(wins) > 0 {
+					a.douyinMutex.Lock()
+					if a.webVideoPID == uint32(pid) {
+						a.webVideoHWND = wins[0]
+					}
+					a.douyinMutex.Unlock()
+				}
+			} else if !isWindowValid(cached) {
+				// 用户手动关掉了视频窗口
+				a.douyinMutex.Lock()
+				if a.webVideoPID == uint32(pid) {
+					a.douyinCmd = nil
+					a.webVideoVisible = false
+					a.webVideoPort = 0
+					a.webVideoPlatformKey = ""
+					a.webVideoHWND = 0
+					a.webVideoPID = 0
+				}
+				a.douyinMutex.Unlock()
 				break
 			}
 			if visible {
@@ -925,11 +953,14 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 	go func(target *exec.Cmd) {
 		_ = target.Wait()
 		a.douyinMutex.Lock()
-		if a.douyinCmd == target {
+		// 仅当缓存的 HWND 也无效时才清理会话（兼容 Chrome launcher 进程提前退出的情况）
+		if a.douyinCmd == target && !isWindowValid(a.webVideoHWND) {
 			a.douyinCmd = nil
 			a.webVideoVisible = false
 			a.webVideoPort = 0
 			a.webVideoPlatformKey = ""
+			a.webVideoHWND = 0
+			a.webVideoPID = 0
 		}
 		a.douyinMutex.Unlock()
 	}(cmd)
@@ -942,24 +973,27 @@ func (a *App) OpenDouyinWindow() error {
 	return a.OpenWebVideoWindow("douyin")
 }
 
-// CloseWebVideoWindow 复活时不再杀进程：通过 CDP 精准暂停+静音，并将窗口瞬间隐藏至后台保活，下次阵亡毫秒秒开续播
+// CloseWebVideoWindow 复活或点关闭时不再杀进程：通过 CDP 精准暂停+静音，并将窗口瞬间隐藏至后台保活
 func (a *App) CloseWebVideoWindow() error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
 
-	if a.douyinCmd == nil || a.douyinCmd.Process == nil {
+	if a.webVideoPID == 0 && !isWindowValid(a.webVideoHWND) {
 		return nil
 	}
 
 	a.webVideoVisible = false
-	rootPID := uint32(a.douyinCmd.Process.Pid)
+	rootPID := a.webVideoPID
 	port := a.webVideoPort
+	cached := a.webVideoHWND
 
-	// 1. 先精准暂停并静音页面中的 video/audio，确保后台绝对无声且不消耗视频解码 CPU
+	// 1. 先精准暂停并静音页面中的 video/audio
 	cdpEvalMedia(port, true)
 
-	// 2. 取消置顶并将窗口隐藏至后台
-	setProcessTreeWindowsVisibility(rootPID, false, 0, 0, 0, 0)
+	// 2. 取消置顶并将 Chrome/Edge 独立小窗隐藏至后台
+	if hwnd, ok := setVideoWindowVisibility(cached, rootPID, false, 0, 0, 0, 0); ok {
+		a.webVideoHWND = hwnd
+	}
 	return nil
 }
 
@@ -976,18 +1010,21 @@ func (a *App) destroyWebVideoLocked() {
 	centeredWindows = make(map[uintptr]bool)
 	centeredMu.Unlock()
 
-	if a.douyinCmd == nil || a.douyinCmd.Process == nil {
-		a.webVideoVisible = false
-		a.webVideoPort = 0
-		a.webVideoPlatformKey = ""
-		return
-	}
-
-	rootPID := uint32(a.douyinCmd.Process.Pid)
+	rootPID := a.webVideoPID
+	cached := a.webVideoHWND
 	a.douyinCmd = nil
 	a.webVideoVisible = false
 	a.webVideoPort = 0
 	a.webVideoPlatformKey = ""
+	a.webVideoHWND = 0
+	a.webVideoPID = 0
+
+	if isWindowValid(cached) {
+		procPostMessageW.Call(cached, wmClose, 0, 0)
+	}
+	if rootPID == 0 {
+		return
+	}
 
 	targetPIDs := getProcessTreePIDs(rootPID)
 	if len(targetPIDs) == 0 {
