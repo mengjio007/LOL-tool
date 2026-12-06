@@ -71,107 +71,19 @@ func (a *App) UpdateScreenshotHotkey(enabled bool, hotkey string) screenshot.Hot
 	return st
 }
 
-// StartScreenshotCapture 触发一次全屏截图并进入全屏标注模式
+// StartScreenshotCapture 直接启动纯 Win32 原生独立全屏截图器，完全不唤起、不修改主窗口状态
 func (a *App) StartScreenshotCapture() (*screenshot.CaptureResult, error) {
-	if a.ctx == nil {
-		return nil, fmt.Errorf("app context not ready")
-	}
-
-	a.screenshotMu.Lock()
-	if a.screenshotActive {
-		a.screenshotMu.Unlock()
-		return nil, nil
-	}
-	a.screenshotActive = true
-	a.screenshotMu.Unlock()
-
-	cfg := config.Get()
-
-	// 精确记录主窗口触发前的状态（隐藏在托盘 / 最小化 / 最大化 / 普通）
-	winVisible, winMinimized := screenshot.GetCurrentProcessMainWindowState()
-	isMinimized := winMinimized || wailsRuntime.WindowIsMinimised(a.ctx)
-	isHidden := !winVisible
-	maxed := !isHidden && !isMinimized && wailsRuntime.WindowIsMaximised(a.ctx)
-	x, y := wailsRuntime.WindowGetPosition(a.ctx)
-	w, h := wailsRuntime.WindowGetSize(a.ctx)
-	a.screenshotMu.Lock()
-	a.preCaptureState = preCaptureWindowState{
-		x:           x,
-		y:           y,
-		w:           w,
-		h:           h,
-		hidden:      isHidden,
-		minimized:   isMinimized,
-		maximized:   maxed,
-		alwaysOnTop: cfg.AlwaysOnTop,
-	}
-	a.screenshotMu.Unlock()
-
-	// 仅当主窗口当前可见且未最小化时才需要先隐藏它避免入镜
-	if cfg.Screenshot.HideWindowOnCapture && !isHidden && !isMinimized {
-		wailsRuntime.WindowHide(a.ctx)
-		time.Sleep(140 * time.Millisecond)
-	}
-
-	res, err := screenshot.CapturePrimaryScreen()
-	if err != nil {
-		a.FinishScreenshotSession()
-		return nil, err
-	}
-
-	// 先通知前端切到纯全屏遮罩，再展示全屏窗口，避免闪现主界面
-	wailsRuntime.EventsEmit(a.ctx, "screenshot:captured", res)
-	time.Sleep(40 * time.Millisecond)
-	if isMinimized {
-		wailsRuntime.WindowUnminimise(a.ctx)
-	}
-	wailsRuntime.WindowShow(a.ctx)
-	wailsRuntime.WindowFullscreen(a.ctx)
-	wailsRuntime.WindowSetAlwaysOnTop(a.ctx, true)
-	return res, nil
+	err := screenshot.LaunchNativeScreenshotOverlay(
+		func(dataURL string) {
+			_, _ = a.SaveScreenshotToFile(dataURL)
+		},
+		nil,
+	)
+	return nil, err
 }
 
-// FinishScreenshotSession 结束全屏截图模式并无感还原主窗口原状（若之前缩小/隐藏，则继续保持静默不唤起）
-func (a *App) FinishScreenshotSession() {
-	a.screenshotMu.Lock()
-	wasActive := a.screenshotActive
-	st := a.preCaptureState
-	a.screenshotActive = false
-	a.screenshotMu.Unlock()
-
-	if !wasActive || a.ctx == nil {
-		return
-	}
-
-	wailsRuntime.WindowSetAlwaysOnTop(a.ctx, st.alwaysOnTop)
-
-	// 情况 1：触发截图前主窗隐藏在托盘 -> 先隐藏再退全屏，完全静默不弹主窗
-	if st.hidden {
-		wailsRuntime.WindowHide(a.ctx)
-		wailsRuntime.WindowUnfullscreen(a.ctx)
-		return
-	}
-
-	// 情况 2：触发截图前主窗处于最小化 -> 退全屏并立即缩回任务栏，不留在桌面打扰
-	if st.minimized {
-		wailsRuntime.WindowHide(a.ctx)
-		wailsRuntime.WindowUnfullscreen(a.ctx)
-		wailsRuntime.WindowShow(a.ctx)
-		wailsRuntime.WindowMinimise(a.ctx)
-		return
-	}
-
-	// 情况 3：触发截图前主窗本身是打开可见的 -> 正常恢复原位置尺寸
-	wailsRuntime.WindowUnfullscreen(a.ctx)
-	if st.maximized {
-		wailsRuntime.WindowMaximise(a.ctx)
-	} else {
-		if st.w > 200 && st.h > 200 {
-			wailsRuntime.WindowSetSize(a.ctx, st.w, st.h)
-			wailsRuntime.WindowSetPosition(a.ctx, st.x, st.y)
-		}
-	}
-}
+// FinishScreenshotSession 保留兼容接口（原生独立截图器关闭时无需操作主窗口）
+func (a *App) FinishScreenshotSession() {}
 
 func (a *App) CopyScreenshotToClipboard(dataURL string) error {
 	return screenshot.CopyPNGDataURLToClipboard(dataURL)
