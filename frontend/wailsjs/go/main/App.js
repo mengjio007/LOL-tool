@@ -190,6 +190,10 @@ export function GetTodayStats() {
   return window['go']['main']['App']['GetTodayStats']();
 }
 
+export function GetVBCableStatus() {
+  return window['go']['main']['App']['GetVBCableStatus']();
+}
+
 export function GetVideoHistory() {
   return window['go']['main']['App']['GetVideoHistory']();
 }
@@ -344,6 +348,10 @@ export function StartMatchmaking() {
 
 export function StartScreenshotCapture() {
   return window['go']['main']['App']['StartScreenshotCapture']();
+}
+
+export function StartVBCablePCMBridge() {
+  return window['go']['main']['App']['StartVBCablePCMBridge']();
 }
 
 export function StopMatchmaking() {

@@ -176,6 +176,35 @@ export interface AudioDeviceOption {
   kind: 'audioinput' | 'audiooutput';
 }
 
+// Inline AudioWorkletProcessor that taps processed mono audio into 20ms Int16 PCM packets for Go winmm.dll waveOut
+const PCM_TAP_WORKLET_CODE = `
+class PcmTapProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.chunkSize = 960; // ~20ms at 48kHz
+    this.buf = new Int16Array(this.chunkSize);
+    this.offset = 0;
+  }
+  process(inputs) {
+    const input = inputs[0]?.[0];
+    if (!input) return true;
+    for (let i = 0; i < input.length; i++) {
+      let s = input[i];
+      if (s > 1) s = 1;
+      else if (s < -1) s = -1;
+      this.buf[this.offset++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      if (this.offset >= this.chunkSize) {
+        const out = this.buf.slice(0);
+        this.port.postMessage(out.buffer, [out.buffer]);
+        this.offset = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('pcm-tap-processor', PcmTapProcessor);
+`;
+
 export class VoiceChangerEngine {
   private ctx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
@@ -199,12 +228,12 @@ export class VoiceChangerEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
-  private mainOutGain: GainNode | null = null;
-  private monitorDestNode: MediaStreamAudioDestinationNode | null = null;
-  private monitorEl: HTMLAudioElement | null = null; // Dedicated headphone monitor (always default speaker, controlled by monitor toggle)
-  private fallbackDestNode: MediaStreamAudioDestinationNode | null = null;
-  private fallbackAudioEl: HTMLAudioElement | null = null;
-  private usingCtxSinkId = false;
+  private monitorGain: GainNode | null = null;
+  private pcmTapNode: AudioWorkletNode | null = null;
+  private pcmTapLoaded = false;
+  private vbSocket: WebSocket | null = null;
+  private vbBridgeUrl = '';
+  private vbBridgeEnabled = false;
   private monitorEnabled = true;
 
   // Playback test clip & soundboard state
@@ -223,7 +252,6 @@ export class VoiceChangerEngine {
   private highGainOverride: number | null = null;
   private reverbMix = 0.12; // subtle 12% room ambience makes shifted vocals sound much more natural
   private volume = 0.95;
-  private outputDeviceId = '';
 
   async ensureContext(): Promise<AudioContext> {
     if (!this.ctx) {
@@ -323,9 +351,9 @@ export class VoiceChangerEngine {
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 256;
 
-    this.mainOutGain = ctx.createGain();
-    this.mainOutGain.gain.value = 1.0;
-    this.monitorDestNode = ctx.createMediaStreamDestination();
+    // Dedicated headphone monitor gain -> native system default speaker/headphones
+    this.monitorGain = ctx.createGain();
+    this.monitorGain.gain.value = this.monitorEnabled ? 1.0 : 0.0;
 
     // Wire DSP graph
     this.inputBus.connect(this.highpass);
@@ -347,38 +375,40 @@ export class VoiceChangerEngine {
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
 
-    // Prefer native AudioContext.setSinkId (direct WASAPI routing to VB-Cable in Chromium/WebView2 — avoids HTMLAudioElement MediaStream sink bugs!)
-    if (typeof (ctx as any).setSinkId === 'function') {
-      this.usingCtxSinkId = true;
-      this.analyser.connect(this.mainOutGain);
-      this.mainOutGain.connect(ctx.destination);
-    } else {
-      this.usingCtxSinkId = false;
-      this.fallbackDestNode = ctx.createMediaStreamDestination();
-      this.analyser.connect(this.mainOutGain);
-      this.mainOutGain.connect(this.fallbackDestNode);
-      this.fallbackAudioEl = document.createElement('audio');
-      this.fallbackAudioEl.autoplay = true;
-      this.fallbackAudioEl.style.display = 'none';
-      document.body.appendChild(this.fallbackAudioEl);
-      this.fallbackAudioEl.srcObject = this.fallbackDestNode.stream;
-    }
+    // 1. Headphone monitor directly to system default speaker (Realtek / headphones)
+    this.analyser.connect(this.monitorGain);
+    this.monitorGain.connect(ctx.destination);
 
-    // Dedicated headphone monitor (always plays to system default speaker)
-    this.analyser.connect(this.monitorDestNode);
-    if (!this.monitorEl) {
-      this.monitorEl = document.createElement('audio');
-      this.monitorEl.autoplay = true;
-      this.monitorEl.style.display = 'none';
-      document.body.appendChild(this.monitorEl);
-      this.monitorEl.srcObject = this.monitorDestNode.stream;
+    // 2. Native Windows winmm.dll PCM tap -> streams directly into VB-Cable CABLE Input (bypasses WebView2 setSinkId!)
+    if (ctx.audioWorklet) {
+      if (!this.pcmTapLoaded) {
+        const blob = new Blob([PCM_TAP_WORKLET_CODE], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        try {
+          await ctx.audioWorklet.addModule(url);
+          this.pcmTapLoaded = true;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+      if (this.pcmTapLoaded) {
+        this.pcmTapNode = new AudioWorkletNode(ctx, 'pcm-tap-processor', {
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
+        });
+        this.pcmTapNode.port.onmessage = (ev) => {
+          if (this.vbBridgeEnabled && this.vbSocket && this.vbSocket.readyState === WebSocket.OPEN) {
+            this.vbSocket.send(ev.data);
+          }
+        };
+        this.analyser.connect(this.pcmTapNode);
+      }
     }
 
     this.applyDSPParams();
-    if (this.outputDeviceId) {
-      await this.setOutputDevice(this.outputDeviceId);
-    } else {
-      this.syncOutputRouting();
+    this.syncOutputRouting();
+    if (this.vbBridgeEnabled && this.vbBridgeUrl) {
+      this.openVBSocket();
     }
   }
 
@@ -427,39 +457,48 @@ export class VoiceChangerEngine {
     }
   }
 
-  private syncOutputRouting() {
-    const hasCustomOutput = Boolean(this.outputDeviceId && this.outputDeviceId !== 'default');
-    const mainActive = hasCustomOutput ? true : this.monitorEnabled;
-    if (this.mainOutGain && this.ctx) {
-      this.mainOutGain.gain.setTargetAtTime(mainActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
-    }
-    if (this.fallbackAudioEl) {
-      this.fallbackAudioEl.muted = !mainActive;
-    }
-    if (this.monitorEl) {
-      // Dedicated headphone monitor only activates when main output is routed to another device (e.g. VB-Cable)
-      this.monitorEl.muted = hasCustomOutput ? !this.monitorEnabled : true;
+  private openVBSocket() {
+    this.closeVBSocket();
+    if (!this.vbBridgeUrl || !this.ctx) return;
+    const rate = Math.round(this.ctx.sampleRate || 48000);
+    const ws = new WebSocket(`${this.vbBridgeUrl}?rate=${rate}`);
+    ws.binaryType = 'arraybuffer';
+    this.vbSocket = ws;
+  }
+
+  private closeVBSocket() {
+    if (this.vbSocket) {
+      try {
+        this.vbSocket.close();
+      } catch {
+        // ignore
+      }
+      this.vbSocket = null;
     }
   }
 
-  async setOutputDevice(deviceId: string): Promise<boolean> {
-    this.outputDeviceId = deviceId;
-    let ok = true;
-    if (this.usingCtxSinkId && this.ctx && typeof (this.ctx as any).setSinkId === 'function') {
-      try {
-        await (this.ctx as any).setSinkId(deviceId || '');
-      } catch {
-        ok = false;
+  async configureVBCableBridge(enabled: boolean, wsUrl: string): Promise<void> {
+    this.vbBridgeEnabled = enabled;
+    this.vbBridgeUrl = wsUrl;
+    if (enabled && wsUrl) {
+      if (this.ctx) {
+        this.openVBSocket();
       }
-    } else if (this.fallbackAudioEl && typeof (this.fallbackAudioEl as any).setSinkId === 'function') {
-      try {
-        await (this.fallbackAudioEl as any).setSinkId(deviceId || '');
-      } catch {
-        ok = false;
-      }
+    } else {
+      this.closeVBSocket();
     }
     this.syncOutputRouting();
-    return ok;
+  }
+
+  private syncOutputRouting() {
+    if (this.monitorGain && this.ctx) {
+      this.monitorGain.gain.setTargetAtTime(this.monitorEnabled ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+    }
+  }
+
+  async setOutputDevice(_deviceId: string): Promise<boolean> {
+    this.syncOutputRouting();
+    return true;
   }
 
   private applyDSPParams() {
@@ -530,15 +569,9 @@ export class VoiceChangerEngine {
       this.micSource.connect(this.inputBus);
     }
     this.monitorEnabled = monitorOutput;
-    if (this.outputDeviceId) {
-      await this.setOutputDevice(this.outputDeviceId);
-    }
     this.syncOutputRouting();
-    if (this.fallbackAudioEl) {
-      await this.fallbackAudioEl.play().catch(() => {});
-    }
-    if (this.monitorEl) {
-      await this.monitorEl.play().catch(() => {});
+    if (this.vbBridgeEnabled && this.vbBridgeUrl && (!this.vbSocket || this.vbSocket.readyState !== WebSocket.OPEN)) {
+      this.openVBSocket();
     }
   }
 
@@ -634,15 +667,9 @@ export class VoiceChangerEngine {
     if (this.inputBus) {
       src.connect(this.inputBus);
     }
-    if (this.outputDeviceId) {
-      await this.setOutputDevice(this.outputDeviceId);
-    }
     this.syncOutputRouting();
-    if (this.fallbackAudioEl) {
-      await this.fallbackAudioEl.play().catch(() => {});
-    }
-    if (this.monitorEl) {
-      await this.monitorEl.play().catch(() => {});
+    if (this.vbBridgeEnabled && this.vbBridgeUrl && (!this.vbSocket || this.vbSocket.readyState !== WebSocket.OPEN)) {
+      this.openVBSocket();
     }
     src.onended = () => {
       if (this.activeClipSource === src) {
@@ -703,15 +730,9 @@ export class VoiceChangerEngine {
       src.connect(this.masterGain);
     }
 
-    if (this.outputDeviceId) {
-      await this.setOutputDevice(this.outputDeviceId);
-    }
     this.syncOutputRouting();
-    if (this.fallbackAudioEl) {
-      await this.fallbackAudioEl.play().catch(() => {});
-    }
-    if (this.monitorEl) {
-      await this.monitorEl.play().catch(() => {});
+    if (this.vbBridgeEnabled && this.vbBridgeUrl && (!this.vbSocket || this.vbSocket.readyState !== WebSocket.OPEN)) {
+      this.openVBSocket();
     }
 
     src.onended = () => {
@@ -728,15 +749,9 @@ export class VoiceChangerEngine {
   async playBuiltInMeme(kind: 'question' | 'airhorn' | 'sad' | 'alert' | 'cheer' | 'bonk'): Promise<void> {
     const ctx = await this.ensureContext();
     if (!this.masterGain) return;
-    if (this.outputDeviceId) {
-      await this.setOutputDevice(this.outputDeviceId);
-    }
     this.syncOutputRouting();
-    if (this.fallbackAudioEl) {
-      await this.fallbackAudioEl.play().catch(() => {});
-    }
-    if (this.monitorEl) {
-      await this.monitorEl.play().catch(() => {});
+    if (this.vbBridgeEnabled && this.vbBridgeUrl && (!this.vbSocket || this.vbSocket.readyState !== WebSocket.OPEN)) {
+      this.openVBSocket();
     }
 
     const now = ctx.currentTime;
@@ -852,16 +867,7 @@ export class VoiceChangerEngine {
     this.stopLive();
     this.stopRecordedSample();
     this.stopSoundboard();
-    if (this.fallbackAudioEl) {
-      this.fallbackAudioEl.srcObject = null;
-      this.fallbackAudioEl.remove();
-      this.fallbackAudioEl = null;
-    }
-    if (this.monitorEl) {
-      this.monitorEl.srcObject = null;
-      this.monitorEl.remove();
-      this.monitorEl = null;
-    }
+    this.closeVBSocket();
     if (this.robotOsc) {
       try {
         this.robotOsc.stop();

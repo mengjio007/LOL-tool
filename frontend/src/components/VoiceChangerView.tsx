@@ -94,6 +94,12 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [playingClipName, setPlayingClipName] = useState<string | null>(null);
   const [applyFxToClip, setApplyFxToClip] = useState(false);
   const [isInstallingDriver, setIsInstallingDriver] = useState(false);
+  const [nativeVBStatus, setNativeVBStatus] = useState<{ installed: boolean; deviceId: number; deviceName: string }>({
+    installed: false,
+    deviceId: -1,
+    deviceName: '',
+  });
+  const [vbBridgeActive, setVbBridgeActive] = useState(false);
 
   const getEngine = () => {
     if (!engineRef.current) {
@@ -108,6 +114,20 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       const { inputs: ins, outputs: outs } = await eng.listAudioDevices(unlockLabels);
       setInputs(ins);
       setOutputs(outs);
+
+      // Query native Windows winmm.dll directly for VB-Cable and auto-connect the zero-bug Go PCM bridge!
+      const vb = await WailsBridge.getVBCableStatus().catch(() => ({ installed: false, deviceId: -1, deviceName: '' }));
+      setNativeVBStatus(vb);
+      if (vb.installed) {
+        const wsUrl = await WailsBridge.startVBCablePCMBridge().catch(() => '');
+        if (wsUrl) {
+          await eng.configureVBCableBridge(true, wsUrl);
+          setVbBridgeActive(true);
+        }
+      } else {
+        await eng.configureVBCableBridge(false, '');
+        setVbBridgeActive(false);
+      }
       return outs;
     } catch {
       return [];
@@ -927,30 +947,27 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             </button>
           </div>
 
-          {/* Smart VB-Cable Detection & 1-Click Setup Banner */}
-          {vbCableDevice ? (
+          {/* Smart VB-Cable Detection & Native Windows winmm.dll Direct Bridge Banner */}
+          {nativeVBStatus.installed || vbCableDevice ? (
             <div className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex items-center gap-2 text-emerald-300">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  {selectedOutput === vbCableDevice.deviceId
+                  {vbBridgeActive
                     ? isEn
-                      ? `Routed to ${vbCableDevice.label} — Select "CABLE Output" as your mic in game voice!`
-                      : `已连接 ${vbCableDevice.label} — 在游戏语音输入选择「CABLE Output」队友即可听到！`
+                      ? `Native Windows Audio Bridge Active -> ${nativeVBStatus.deviceName || 'CABLE Input'} (Select "CABLE Output" in game voice!)`
+                      : `已开启 Windows 原生驱动直通 -> ${nativeVBStatus.deviceName || 'CABLE Input'}（游戏语音选「CABLE Output」即可说话！）`
                     : isEn
-                    ? `VB-Cable detected (${vbCableDevice.label})`
-                    : `已检测到 VB-Cable 虚拟声卡（${vbCableDevice.label}）`}
+                    ? `VB-Cable detected (${nativeVBStatus.deviceName || vbCableDevice?.label})`
+                    : `已检测到 VB-Cable 虚拟声卡（${nativeVBStatus.deviceName || vbCableDevice?.label}）`}
                 </span>
               </div>
-              {selectedOutput !== vbCableDevice.deviceId && (
+              {!vbBridgeActive && (
                 <button
-                  onClick={async () => {
-                    setSelectedOutput(vbCableDevice.deviceId);
-                    await getEngine().setOutputDevice(vbCableDevice.deviceId);
-                  }}
+                  onClick={() => refreshDevices(true)}
                   className="px-2.5 py-1 rounded-md bg-emerald-500 hover:brightness-110 text-slate-950 font-semibold text-[11px] cursor-pointer transition-all"
                 >
-                  {isEn ? 'Use VB-Cable' : '一键切换为虚拟声卡'}
+                  {isEn ? 'Connect Bridge' : '连接直通通道'}
                 </button>
               )}
             </div>

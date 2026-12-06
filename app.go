@@ -529,6 +529,19 @@ func (a *App) InstallVBCable() error {
 	return vbcable.InstallBundledVBCable()
 }
 
+func (a *App) GetVBCableStatus() map[string]interface{} {
+	id, name := vbcable.FindVBCableDeviceID()
+	return map[string]interface{}{
+		"installed":  id >= 0,
+		"deviceId":   id,
+		"deviceName": name,
+	}
+}
+
+func (a *App) StartVBCablePCMBridge() (string, error) {
+	return vbcable.StartPCMBridge()
+}
+
 func (a *App) GetRandomVideoURL(folder string) (string, error) {
 	path, err := livegame.GetRandomVideoFromFolder(folder)
 	if err != nil {

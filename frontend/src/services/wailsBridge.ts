@@ -589,6 +589,8 @@ declare global {
           ReadSoundboardClipDataURL: (fileName: string) => Promise<string>;
           DeleteSoundboardClip: (fileName: string) => Promise<void>;
           InstallVBCable: () => Promise<void>;
+          GetVBCableStatus: () => Promise<{ installed: boolean; deviceId: number; deviceName: string }>;
+          StartVBCablePCMBridge: () => Promise<string>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1038,6 +1040,20 @@ export const WailsBridge = {
     if (window.go?.main?.App?.InstallVBCable) {
       await window.go.main.App.InstallVBCable();
     }
+  },
+
+  async getVBCableStatus(): Promise<{ installed: boolean; deviceId: number; deviceName: string }> {
+    if (window.go?.main?.App?.GetVBCableStatus) {
+      return await window.go.main.App.GetVBCableStatus();
+    }
+    return { installed: false, deviceId: -1, deviceName: '' };
+  },
+
+  async startVBCablePCMBridge(): Promise<string> {
+    if (window.go?.main?.App?.StartVBCablePCMBridge) {
+      return await window.go.main.App.StartVBCablePCMBridge();
+    }
+    return '';
   },
 
   async searchPlayerAnalysis(query: string): Promise<PlayerAnalysis | null> {

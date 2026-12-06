@@ -106,6 +106,8 @@ export function GetSystemHealth():Promise<sysmon.SystemHealth>;
 
 export function GetTodayStats():Promise<analysis.TodayStats>;
 
+export function GetVBCableStatus():Promise<Record<string, any>>;
+
 export function GetVideoHistory():Promise<Array<db.VideoHistory>>;
 
 export function GetVideoPlatforms():Promise<Array<db.VideoPlatform>>;
@@ -183,6 +185,8 @@ export function ShowWindow():Promise<void>;
 export function StartMatchmaking():Promise<void>;
 
 export function StartScreenshotCapture():Promise<screenshot.CaptureResult>;
+
+export function StartVBCablePCMBridge():Promise<string>;
 
 export function StopMatchmaking():Promise<void>;
 
