@@ -777,11 +777,21 @@ export class VoiceChangerEngine {
     return Math.min(100, Math.round(rms * 280));
   }
 
-  async listAudioDevices(): Promise<{ inputs: AudioDeviceOption[]; outputs: AudioDeviceOption[] }> {
+  async listAudioDevices(unlockLabels = false): Promise<{ inputs: AudioDeviceOption[]; outputs: AudioDeviceOption[] }> {
     if (!navigator.mediaDevices?.enumerateDevices) {
       return { inputs: [], outputs: [] };
     }
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    let devices = await navigator.mediaDevices.enumerateDevices();
+    const hasLabels = devices.some((d) => (d.kind === 'audioinput' || d.kind === 'audiooutput') && d.label.trim().length > 0);
+    if (!hasLabels && unlockLabels && navigator.mediaDevices.getUserMedia) {
+      try {
+        const tmpStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        tmpStream.getTracks().forEach((t) => t.stop());
+        devices = await navigator.mediaDevices.enumerateDevices();
+      } catch {
+        // Permission denied or no mic; keep fallback labels
+      }
+    }
     const inputs: AudioDeviceOption[] = [];
     const outputs: AudioDeviceOption[] = [];
     devices.forEach((d, idx) => {

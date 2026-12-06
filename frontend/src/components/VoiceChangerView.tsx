@@ -102,21 +102,27 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     return engineRef.current;
   };
 
-  const refreshDevices = async () => {
+  const refreshDevices = async (unlockLabels = true) => {
     try {
       const eng = getEngine();
-      const { inputs: ins, outputs: outs } = await eng.listAudioDevices();
+      const { inputs: ins, outputs: outs } = await eng.listAudioDevices(unlockLabels);
       setInputs(ins);
       setOutputs(outs);
+      return outs;
     } catch {
-      // ignore
+      return [];
     }
   };
 
   useEffect(() => {
-    refreshDevices();
+    refreshDevices(true);
     WailsBridge.listSoundboardClips().then(setClips).catch(() => {});
+    const onDeviceChange = () => {
+      refreshDevices(true);
+    };
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
     return () => {
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
       engineRef.current?.destroy();
       engineRef.current = null;
       onActiveChange?.(false);
@@ -911,7 +917,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               {isEn ? 'Audio Device Routing (Supports VB-Cable)' : '麦克风与输出设备（支持 VB-Cable 虚拟声卡）'}
             </span>
             <button
-              onClick={refreshDevices}
+              onClick={() => refreshDevices(true)}
               className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
@@ -960,7 +966,12 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   setErrorMsg(null);
                   try {
                     await WailsBridge.installVBCable();
-                    await refreshDevices();
+                    const outs = await refreshDevices(true);
+                    const found = outs.find((d) => /cable input|vb-audio/i.test(d.label));
+                    if (found) {
+                      setSelectedOutput(found.deviceId);
+                      await getEngine().setOutputDevice(found.deviceId);
+                    }
                   } catch (err: any) {
                     setErrorMsg(String(err?.message || err));
                   } finally {
