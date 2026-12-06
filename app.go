@@ -917,7 +917,7 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 						ok := (a.webVideoPID == sID && a.webVideoHWND == hWin && a.webVideoVisible)
 						a.douyinMutex.Unlock()
 						if ok {
-							clickDouyinRecommendTab(hWin)
+							clickDouyinRecommendTab(hWin, w)
 						}
 					}(hwnd, sid)
 				}

@@ -97,28 +97,45 @@ func pinSingleWindowTopmost(hwnd uintptr, x, y, w, h int, firstCenter bool) {
 }
 
 // clickDouyinRecommendTab 向抖音网页小窗的渲染子窗口后台投递一次点击（不移动真实鼠标），
-// 自动点击左侧导航栏第二个按钮「推荐」，解决抖音网页版冷启动强行落到「精选」的问题。
-func clickDouyinRecommendTab(mainHWND uintptr) {
+// 自动适配任意自定义窗口宽高（含窄/宽侧边栏响应式断点）与任意系统 DPI 缩放。
+func clickDouyinRecommendTab(mainHWND uintptr, expectedWidth int) {
 	if !isWindowValid(mainHWND) {
 		return
 	}
-	// 优先定位 Chromium 渲染子窗口 Chrome_RenderWidgetHostHWND，确保网页直接收到点击事件
 	clsPtr, _ := syscall.UTF16PtrFromString("Chrome_RenderWidgetHostHWND")
 	targetHWND, _, _ := procFindWindowExW.Call(mainHWND, 0, uintptr(unsafe.Pointer(clsPtr)), 0)
 	if targetHWND == 0 {
 		targetHWND = mainHWND
 	}
 
-	// 用目标渲染窗口自身的 GetClientRect 高度反推精确坐标系缩放比（彻底免疫 DPI Aware 差异）
-	// 默认 1080x820 窗口下抖音网页可视区高度约 783 CSS px；「推荐」按钮中心实测为 CSS (36, 152)
-	scale := 1.0
-	var cr winRect32
-	if r, _, _ := procGetClientRectWin32.Call(targetHWND, uintptr(unsafe.Pointer(&cr))); r != 0 && cr.Bottom > 400 {
-		scale = float64(cr.Bottom) / 783.0
+	if expectedWidth <= 0 {
+		expectedWidth = 1080
 	}
 
-	clickX := int(36.0 * scale)
-	clickY := int(152.0 * scale)
+	// 用渲染窗口实际宽度与配置逻辑宽度之比反推当前坐标系缩放比（适配任意窗口尺寸与 DPI）
+	scale := 1.0
+	var cr winRect32
+	if r, _, _ := procGetClientRectWin32.Call(targetHWND, uintptr(unsafe.Pointer(&cr))); r != 0 && cr.Right > 200 {
+		logicalClientW := float64(expectedWidth - 14)
+		if logicalClientW < 200 {
+			logicalClientW = float64(expectedWidth)
+		}
+		computed := float64(cr.Right) / logicalClientW
+		if computed >= 0.85 && computed <= 3.0 {
+			scale = computed
+		}
+	}
+
+	// 抖音网页版响应式侧边栏：宽度 < 1240px 为窄栏（图标+下文字），>= 1240px 展开为宽栏（左图标+右文字）
+	cssX := 36.0
+	cssY := 152.0
+	if expectedWidth >= 1240 {
+		cssX = 64.0
+		cssY = 128.0
+	}
+
+	clickX := int(cssX * scale)
+	clickY := int(cssY * scale)
 	lParam := uintptr((clickY << 16) | (clickX & 0xFFFF))
 
 	procPostMessageW.Call(targetHWND, wmMouseMoveWin32, 0, lParam)

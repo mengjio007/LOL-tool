@@ -100,7 +100,7 @@ func TestDiagnoseDouyinRecommendClick(t *testing.T) {
 	})()`)
 	t.Logf("RECTS: %s", info)
 
-	clickDouyinRecommendTab(hwnd)
+	clickDouyinRecommendTab(hwnd, 1080)
 	time.Sleep(1500 * time.Millisecond)
 	after := evalCDPString(port, `location.href`)
 	t.Logf("AFTER clickDouyinRecommendTab: %s", after)
