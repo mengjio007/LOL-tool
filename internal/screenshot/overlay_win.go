@@ -100,9 +100,11 @@ type nativeOverlaySession struct {
 	anns      []nativeAnnotation
 	draft     *nativeAnnotation
 
-	buttons   []toolbarButton
-	onSave    func(dataURL string)
-	onDone    func(action string)
+	buttons     []toolbarButton
+	subButtons  []toolbarButton // 二级颜色/线宽浮条按钮
+	hoverBtnID  string
+	onSave      func(dataURL string)
+	onDone      func(action string)
 }
 
 var (
@@ -394,11 +396,19 @@ func overlayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 
 	case wmMouseMove:
-		if sess.dragMode == 0 {
-			return 0
-		}
 		x := int(int16(lParam & 0xFFFF))
 		y := int(int16((lParam >> 16) & 0xFFFF))
+		if sess.dragMode == 0 {
+			// 更新工具栏按钮悬停高亮与 Tooltip
+			if sess.hasSel {
+				nextHover := sess.hitTestToolbar(x, y)
+				if nextHover != sess.hoverBtnID {
+					sess.hoverBtnID = nextHover
+					procInvalidateRect.Call(hwnd, 0, 0)
+				}
+			}
+			return 0
+		}
 
 		switch sess.dragMode {
 		case 1: // 框选
@@ -611,45 +621,74 @@ func (s *nativeOverlaySession) drawAnnotationGDI(hdc uintptr, a nativeAnnotation
 }
 
 func (s *nativeOverlaySession) drawToolbar(hdc uintptr) {
-	items := []struct {
-		id    string
-		label string
-		w     int
-	}{
-		{"rect", "框选", 44},
-		{"ellipse", "椭圆", 44},
-		{"arrow", "箭头", 44},
-		{"line", "直线", 44},
-		{"pen", "画线", 44},
-		{"mosaic", "马赛克", 54},
-		{"color", "换色", 44},
-		{"undo", "撤销", 44},
-		{"pin", "📌贴图", 58},
-		{"save", "保存", 44},
-		{"copy", "✓复制", 54},
-		{"cancel", "✕", 30},
+	// 微信 / 飞书风格：洁净浅白底板 + 纯线性矢量图标 + 细分割线 + 悬停微灰高亮 + 仅完成按钮用微信绿
+	type iconSpec struct {
+		id      string
+		tip     string
+		divider bool
+	}
+	items := []iconSpec{
+		{id: "rect", tip: "矩形"},
+		{id: "ellipse", tip: "椭圆"},
+		{id: "arrow", tip: "箭头"},
+		{id: "line", tip: "直线"},
+		{id: "pen", tip: "画笔"},
+		{id: "mosaic", tip: "马赛克"},
+		{id: "sep1", divider: true},
+		{id: "undo", tip: "撤销 (Ctrl+Z)"},
+		{id: "sep2", divider: true},
+		{id: "pin", tip: "贴图固定到屏幕"},
+		{id: "save", tip: "保存图片"},
+		{id: "cancel", tip: "退出 (Esc)"},
+		{id: "copy", tip: "完成并复制 (Enter)"},
 	}
 
-	totalW := 12
+	const (
+		btnSize = 30
+		btnGap  = 4
+		sepW    = 11
+		padX    = 8
+		barH    = 40
+	)
+
+	totalW := padX * 2
 	for _, it := range items {
-		totalW += it.w + 4
+		if it.divider {
+			totalW += sepW
+		} else {
+			totalW += btnSize + btnGap
+		}
 	}
-	barH := 36
+	totalW -= btnGap
 
-	bx := clampInt(int(s.sel.Right)-totalW, 8, s.w-totalW-8)
+	bx := clampInt(int(s.sel.Right)-totalW, 10, s.w-totalW-10)
 	by := int(s.sel.Bottom) + 8
-	if by+barH+8 > s.h {
+	placeAbove := false
+	if by+barH+46 > s.h {
 		by = int(s.sel.Top) - barH - 8
-		if by < 8 {
+		placeAbove = true
+		if by < 10 {
 			by = int(s.sel.Bottom) - barH - 8
+			placeAbove = false
 		}
 	}
 
-	// 工具栏底板
-	bgBr, _, _ := procCreateSolidBrush.Call(0x00241D18) // 深灰蓝
-	borderPen, _, _ := procCreatePen.Call(psSolid, 1, 0x0052483F)
-	oldBr, _, _ := procSelectObject.Call(hdc, bgBr)
-	oldPen, _, _ := procSelectObject.Call(hdc, borderPen)
+	// 外层微阴影（模拟自然悬浮层次）
+	shadowBr, _, _ := procCreateSolidBrush.Call(0x00181818)
+	shadowPen, _, _ := procCreatePen.Call(psSolid, 1, 0x00181818)
+	oldBr, _, _ := procSelectObject.Call(hdc, shadowBr)
+	oldPen, _, _ := procSelectObject.Call(hdc, shadowPen)
+	procRoundRect.Call(hdc, uintptr(bx+1), uintptr(by+2), uintptr(bx+totalW+1), uintptr(by+barH+2), 10, 10)
+	procSelectObject.Call(hdc, oldBr)
+	procSelectObject.Call(hdc, oldPen)
+	procDeleteObject.Call(shadowBr)
+	procDeleteObject.Call(shadowPen)
+
+	// 洁净浅白底板 (#FCFCFD) + 细腻边框 (#DCDFE6)
+	bgBr, _, _ := procCreateSolidBrush.Call(0x00FDFCFC)
+	borderPen, _, _ := procCreatePen.Call(psSolid, 1, 0x00E6DFDC)
+	oldBr, _, _ = procSelectObject.Call(hdc, bgBr)
+	oldPen, _, _ = procSelectObject.Call(hdc, borderPen)
 	procRoundRect.Call(hdc, uintptr(bx), uintptr(by), uintptr(bx+totalW), uintptr(by+barH), 10, 10)
 	procSelectObject.Call(hdc, oldBr)
 	procSelectObject.Call(hdc, oldPen)
@@ -657,10 +696,30 @@ func (s *nativeOverlaySession) drawToolbar(hdc uintptr) {
 	procDeleteObject.Call(borderPen)
 
 	s.buttons = s.buttons[:0]
-	curX := bx + 6
+	curX := bx + padX
+	var hoveredBtn *toolbarButton
+
 	for _, it := range items {
-		br := rect{Left: int32(curX), Top: int32(by + 5), Right: int32(curX + it.w), Bottom: int32(by + barH - 5)}
-		s.buttons = append(s.buttons, toolbarButton{id: it.id, label: it.label, rect: br})
+		if it.divider {
+			sx := curX + sepW/2
+			sepPen, _, _ := procCreatePen.Call(psSolid, 1, 0x00E8E6E2)
+			op, _, _ := procSelectObject.Call(hdc, sepPen)
+			procMoveToEx.Call(hdc, uintptr(sx), uintptr(by+11), 0)
+			procLineTo.Call(hdc, uintptr(sx), uintptr(by+barH-11))
+			procSelectObject.Call(hdc, op)
+			procDeleteObject.Call(sepPen)
+			curX += sepW
+			continue
+		}
+
+		br := rect{
+			Left:   int32(curX),
+			Top:    int32(by + (barH-btnSize)/2),
+			Right:  int32(curX + btnSize),
+			Bottom: int32(by + (barH-btnSize)/2 + btnSize),
+		}
+		tb := toolbarButton{id: it.id, label: it.tip, rect: br}
+		s.buttons = append(s.buttons, tb)
 
 		isActive := (it.id == "rect" && s.tool == toolRect) ||
 			(it.id == "ellipse" && s.tool == toolEllipse) ||
@@ -668,35 +727,283 @@ func (s *nativeOverlaySession) drawToolbar(hdc uintptr) {
 			(it.id == "line" && s.tool == toolLine) ||
 			(it.id == "pen" && s.tool == toolPen) ||
 			(it.id == "mosaic" && s.tool == toolMosaic)
-
-		var bgCol uint32 = 0x00322922
-		var txtCol uint32 = 0x00F1F5F9
-		if isActive {
-			bgCol = 0x00FF840A // 亮蓝高亮
-			txtCol = 0x00FFFFFF
-		} else if it.id == "copy" {
-			bgCol = 0x0058D130 // 翠绿
-			txtCol = 0x00101418
-		} else if it.id == "pin" {
-			bgCol = 0x001673D9 // 琥珀金
-			txtCol = 0x00FFFFFF
-		} else if it.id == "color" {
-			c := paletteColors[s.colorIdx]
-			bgCol = uint32(c.B)<<16 | uint32(c.G)<<8 | uint32(c.R)
-			if c.R > 180 && c.G > 180 {
-				txtCol = 0x00111827
-			}
-		} else if it.id == "cancel" {
-			bgCol = 0x003B3050
-			txtCol = 0x0099A3FF
+		isHover := s.hoverBtnID == it.id
+		if isHover {
+			cp := tb
+			hoveredBtn = &cp
 		}
 
-		s.drawBadge(hdc, int(br.Left), int(br.Top), it.w, int(br.Bottom-br.Top), it.label, bgCol, txtCol)
-		curX += it.w + 4
+		// 按钮底色：平时完全透明，选中/悬停才有克制的极淡底色
+		if isActive {
+			s.fillRoundBox(hdc, br, 0x00F0F9EB, 6) // 极淡绿底
+		} else if isHover {
+			if it.id == "cancel" {
+				s.fillRoundBox(hdc, br, 0x00EEEEFD, 6) // 悬停极淡红
+			} else {
+				s.fillRoundBox(hdc, br, 0x00F2F0EE, 6) // 悬停极淡灰
+			}
+		}
+
+		// 图标色：默认沉稳炭灰 (#333740)，选中/完成为微信绿 (#07C160)，取消悬停微红
+		var iconBGR uint32 = 0x00403733
+		if isActive || it.id == "copy" {
+			iconBGR = 0x0060C107 // BGR: #07C160 微信经典绿
+		} else if it.id == "cancel" && isHover {
+			iconBGR = 0x00453BF5
+		} else if it.id == "undo" && len(s.anns) == 0 {
+			iconBGR = 0x00C4C0BC // 无可撤销时淡灰
+		}
+
+		s.drawVectorIcon(hdc, it.id, int(br.Left), int(br.Top), btnSize, iconBGR)
+		curX += btnSize + btnGap
+	}
+
+	// 二级属性浮条：仅当选中了画图工具（矩形/椭圆/箭头/直线/画笔）时自然展开
+	s.subButtons = s.subButtons[:0]
+	if s.tool != toolNone && s.tool != toolMosaic {
+		subW := 232
+		subH := 32
+		sx := clampInt(bx, 10, s.w-subW-10)
+		sy := by + barH + 6
+		if placeAbove || sy+subH > s.h-8 {
+			sy = by - subH - 6
+		}
+
+		// 白底小胶囊
+		bgB, _, _ := procCreateSolidBrush.Call(0x00FDFCFC)
+		bdP, _, _ := procCreatePen.Call(psSolid, 1, 0x00E6DFDC)
+		ob, _, _ := procSelectObject.Call(hdc, bgB)
+		op, _, _ := procSelectObject.Call(hdc, bdP)
+		procRoundRect.Call(hdc, uintptr(sx), uintptr(sy), uintptr(sx+subW), uintptr(sy+subH), 8, 8)
+		procSelectObject.Call(hdc, ob)
+		procSelectObject.Call(hdc, op)
+		procDeleteObject.Call(bgB)
+		procDeleteObject.Call(bdP)
+
+		// 3 档线宽圆点 (2 / 4 / 7)
+		widths := []int{2, 4, 7}
+		wx := sx + 10
+		for i, wVal := range widths {
+			wr := rect{Left: int32(wx), Top: int32(sy + 4), Right: int32(wx + 22), Bottom: int32(sy + 28)}
+			s.subButtons = append(s.subButtons, toolbarButton{
+				id:   fmt.Sprintf("w:%d", wVal),
+				rect: wr,
+			})
+			dotR := 3 + i*2
+			cx := wx + 11
+			cy := sy + 16
+			col := uint32(0x00908882)
+			if s.lineWidth == wVal || (s.lineWidth == 3 && wVal == 4) {
+				col = 0x0060C107 // 选中绿点
+			}
+			s.fillCircle(hdc, cx, cy, dotR, col)
+			wx += 24
+		}
+
+		// 细分割线
+		sepP, _, _ := procCreatePen.Call(psSolid, 1, 0x00E8E6E2)
+		op2, _, _ := procSelectObject.Call(hdc, sepP)
+		procMoveToEx.Call(hdc, uintptr(wx+4), uintptr(sy+8), 0)
+		procLineTo.Call(hdc, uintptr(wx+4), uintptr(sy+subH-8))
+		procSelectObject.Call(hdc, op2)
+		procDeleteObject.Call(sepP)
+
+		// 6 个色板圆点
+		cx0 := wx + 14
+		for i, c := range paletteColors {
+			cr := rect{Left: int32(cx0), Top: int32(sy + 5), Right: int32(cx0 + 20), Bottom: int32(sy + 27)}
+			s.subButtons = append(s.subButtons, toolbarButton{
+				id:   fmt.Sprintf("c:%d", i),
+				rect: cr,
+			})
+			bgr := uint32(c.B)<<16 | uint32(c.G)<<8 | uint32(c.R)
+			if s.colorIdx == i {
+				s.fillCircle(hdc, cx0+10, sy+16, 9, 0x0060C107)
+				s.fillCircle(hdc, cx0+10, sy+16, 7, 0x00FFFFFF)
+				s.fillCircle(hdc, cx0+10, sy+16, 6, bgr)
+			} else {
+				if c.R > 240 && c.G > 240 && c.B > 240 {
+					s.fillCircle(hdc, cx0+10, sy+16, 7, 0x00CCCCCC)
+					s.fillCircle(hdc, cx0+10, sy+16, 6, bgr)
+				} else {
+					s.fillCircle(hdc, cx0+10, sy+16, 7, bgr)
+				}
+			}
+			cx0 += 23
+		}
+	}
+
+	// 悬停自然 Tooltip
+	if hoveredBtn != nil && hoveredBtn.label != "" {
+		tipW := len([]rune(hoveredBtn.label))*13 + 18
+		if tipW < 46 {
+			tipW = 46
+		}
+		tx := clampInt(int(hoveredBtn.rect.Left)+btnSize/2-tipW/2, 8, s.w-tipW-8)
+		ty := by - 28
+		if placeAbove {
+			ty = by + barH + 6
+		}
+		s.drawBadge(hdc, tx, ty, tipW, 22, hoveredBtn.label, 0x002B2724, 0x00F8FAFC)
 	}
 }
 
+func (s *nativeOverlaySession) fillRoundBox(hdc uintptr, r rect, bgr uint32, radius int) {
+	br, _, _ := procCreateSolidBrush.Call(uintptr(bgr))
+	pen, _, _ := procCreatePen.Call(psSolid, 1, uintptr(bgr))
+	ob, _, _ := procSelectObject.Call(hdc, br)
+	op, _, _ := procSelectObject.Call(hdc, pen)
+	procRoundRect.Call(hdc, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right), uintptr(r.Bottom), uintptr(radius), uintptr(radius))
+	procSelectObject.Call(hdc, ob)
+	procSelectObject.Call(hdc, op)
+	procDeleteObject.Call(br)
+	procDeleteObject.Call(pen)
+}
+
+func (s *nativeOverlaySession) fillCircle(hdc uintptr, cx, cy, r int, bgr uint32) {
+	br, _, _ := procCreateSolidBrush.Call(uintptr(bgr))
+	pen, _, _ := procCreatePen.Call(psSolid, 1, uintptr(bgr))
+	ob, _, _ := procSelectObject.Call(hdc, br)
+	op, _, _ := procSelectObject.Call(hdc, pen)
+	procEllipse.Call(hdc, uintptr(cx-r), uintptr(cy-r), uintptr(cx+r+1), uintptr(cy+r+1))
+	procSelectObject.Call(hdc, ob)
+	procSelectObject.Call(hdc, op)
+	procDeleteObject.Call(br)
+	procDeleteObject.Call(pen)
+}
+
+// drawVectorIcon 使用 GDI 精细绘制微信/飞书风格线性矢量图标
+func (s *nativeOverlaySession) drawVectorIcon(hdc uintptr, id string, x, y, size int, bgr uint32) {
+	cx := x + size/2
+	cy := y + size/2
+	pen, _, _ := procCreatePen.Call(psSolid, 2, uintptr(bgr))
+	oldPen, _, _ := procSelectObject.Call(hdc, pen)
+	nullBr, _, _ := procGetStockObject.Call(nullBrush)
+	oldBr, _, _ := procSelectObject.Call(hdc, nullBr)
+	defer func() {
+		procSelectObject.Call(hdc, oldBr)
+		procSelectObject.Call(hdc, oldPen)
+		procDeleteObject.Call(pen)
+	}()
+
+	switch id {
+	case "rect":
+		procRoundRect.Call(hdc, uintptr(cx-7), uintptr(cy-6), uintptr(cx+7), uintptr(cy+6), 2, 2)
+	case "ellipse":
+		procEllipse.Call(hdc, uintptr(cx-7), uintptr(cy-6), uintptr(cx+7), uintptr(cy+6))
+	case "line":
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy+6), 0)
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy-6))
+	case "arrow":
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy+6), 0)
+		procLineTo.Call(hdc, uintptr(cx+5), uintptr(cy-5))
+		procMoveToEx.Call(hdc, uintptr(cx+6), uintptr(cy-6), 0)
+		procLineTo.Call(hdc, uintptr(cx+0), uintptr(cy-6))
+		procMoveToEx.Call(hdc, uintptr(cx+6), uintptr(cy-6), 0)
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy+0))
+	case "pen":
+		// 自由曲线 + 笔尖
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy+5), 0)
+		procLineTo.Call(hdc, uintptr(cx-1), uintptr(cy-2))
+		procLineTo.Call(hdc, uintptr(cx+2), uintptr(cy+2))
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy-5))
+	case "mosaic":
+		// 3x3 棋盘格马赛克图标
+		br, _, _ := procCreateSolidBrush.Call(uintptr(bgr))
+		cell := 4
+		ox, oy := cx-6, cy-6
+		for r := 0; r < 3; r++ {
+			for c := 0; c < 3; c++ {
+				if (r+c)%2 == 0 {
+					rr := rect{
+						Left:   int32(ox + c*cell),
+						Top:    int32(oy + r*cell),
+						Right:  int32(ox + (c+1)*cell),
+						Bottom: int32(oy + (r+1)*cell),
+					}
+					procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rr)), br)
+				}
+			}
+		}
+		procDeleteObject.Call(br)
+	case "undo":
+		// 回弯撤销箭头
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy-2), 0)
+		procLineTo.Call(hdc, uintptr(cx-2), uintptr(cy-6))
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy-2), 0)
+		procLineTo.Call(hdc, uintptr(cx-2), uintptr(cy+2))
+		procMoveToEx.Call(hdc, uintptr(cx-5), uintptr(cy-2), 0)
+		procLineTo.Call(hdc, uintptr(cx+3), uintptr(cy-2))
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy+1))
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy+4))
+		procLineTo.Call(hdc, uintptr(cx+3), uintptr(cy+6))
+		procLineTo.Call(hdc, uintptr(cx-2), uintptr(cy+6))
+	case "pin":
+		// 精致图钉
+		procMoveToEx.Call(hdc, uintptr(cx-4), uintptr(cy-6), 0)
+		procLineTo.Call(hdc, uintptr(cx+4), uintptr(cy-6))
+		procMoveToEx.Call(hdc, uintptr(cx-3), uintptr(cy-6), 0)
+		procLineTo.Call(hdc, uintptr(cx-3), uintptr(cy+0))
+		procLineTo.Call(hdc, uintptr(cx-5), uintptr(cy+2))
+		procLineTo.Call(hdc, uintptr(cx+5), uintptr(cy+2))
+		procLineTo.Call(hdc, uintptr(cx+3), uintptr(cy+0))
+		procLineTo.Call(hdc, uintptr(cx+3), uintptr(cy-6))
+		procMoveToEx.Call(hdc, uintptr(cx), uintptr(cy+2), 0)
+		procLineTo.Call(hdc, uintptr(cx), uintptr(cy+7))
+	case "save":
+		// 向下箭头 + 托盘
+		procMoveToEx.Call(hdc, uintptr(cx), uintptr(cy-6), 0)
+		procLineTo.Call(hdc, uintptr(cx), uintptr(cy+3))
+		procMoveToEx.Call(hdc, uintptr(cx-3), uintptr(cy+0), 0)
+		procLineTo.Call(hdc, uintptr(cx), uintptr(cy+3))
+		procLineTo.Call(hdc, uintptr(cx+3), uintptr(cy+0))
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy+3), 0)
+		procLineTo.Call(hdc, uintptr(cx-6), uintptr(cy+6))
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy+6))
+		procLineTo.Call(hdc, uintptr(cx+6), uintptr(cy+3))
+	case "cancel":
+		procMoveToEx.Call(hdc, uintptr(cx-5), uintptr(cy-5), 0)
+		procLineTo.Call(hdc, uintptr(cx+5), uintptr(cy+5))
+		procMoveToEx.Call(hdc, uintptr(cx+5), uintptr(cy-5), 0)
+		procLineTo.Call(hdc, uintptr(cx-5), uintptr(cy+5))
+	case "copy":
+		// 经典对勾
+		procMoveToEx.Call(hdc, uintptr(cx-6), uintptr(cy+0), 0)
+		procLineTo.Call(hdc, uintptr(cx-1), uintptr(cy+5))
+		procLineTo.Call(hdc, uintptr(cx+7), uintptr(cy-5))
+	}
+}
+
+func (s *nativeOverlaySession) hitTestToolbar(x, y int) string {
+	for _, btn := range s.buttons {
+		if ptInRect(x, y, btn.rect) {
+			return btn.id
+		}
+	}
+	for _, btn := range s.subButtons {
+		if ptInRect(x, y, btn.rect) {
+			return btn.id
+		}
+	}
+	return ""
+}
+
 func (s *nativeOverlaySession) handleToolbarClick(x, y int) bool {
+	// 先检查二级颜色/线宽浮条
+	for _, btn := range s.subButtons {
+		if ptInRect(x, y, btn.rect) {
+			var v int
+			if _, err := fmt.Sscanf(btn.id, "w:%d", &v); err == nil {
+				s.lineWidth = v
+				return true
+			}
+			if _, err := fmt.Sscanf(btn.id, "c:%d", &v); err == nil && v >= 0 && v < len(paletteColors) {
+				s.colorIdx = v
+				return true
+			}
+		}
+	}
+
 	for _, btn := range s.buttons {
 		if ptInRect(x, y, btn.rect) {
 			switch btn.id {
@@ -712,8 +1019,6 @@ func (s *nativeOverlaySession) handleToolbarClick(x, y int) bool {
 				s.toggleTool(toolPen)
 			case "mosaic":
 				s.toggleTool(toolMosaic)
-			case "color":
-				s.colorIdx = (s.colorIdx + 1) % len(paletteColors)
 			case "undo":
 				if len(s.anns) > 0 {
 					s.anns = s.anns[:len(s.anns)-1]
