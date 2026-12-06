@@ -381,7 +381,9 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   };
 
   const activePreset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
-  const vbCableDevice = outputs.find((d) => /cable input|vb-audio/i.test(d.label));
+  const vbCableDevice = outputs.find(
+    (d) => d.deviceId !== 'default' && d.deviceId !== 'communications' && /cable input|vb-audio/i.test(d.label)
+  );
 
   return (
     <div className="space-y-4">
@@ -967,7 +969,9 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   try {
                     await WailsBridge.installVBCable();
                     const outs = await refreshDevices(true);
-                    const found = outs.find((d) => /cable input|vb-audio/i.test(d.label));
+                    const found = outs.find(
+                      (d) => d.deviceId !== 'default' && d.deviceId !== 'communications' && /cable input|vb-audio/i.test(d.label)
+                    );
                     if (found) {
                       setSelectedOutput(found.deviceId);
                       await getEngine().setOutputDevice(found.deviceId);
@@ -1027,11 +1031,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 <option value="" className="bg-[#181b22] text-slate-100">
                   {isEn ? 'System Default Speaker' : '系统默认扬声器/耳机'}
                 </option>
-                {outputs.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId} className="bg-[#181b22] text-slate-100">
-                    {d.label}
-                  </option>
-                ))}
+                {outputs
+                  .filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications')
+                  .map((d) => (
+                    <option key={d.deviceId} value={d.deviceId} className="bg-[#181b22] text-slate-100">
+                      {d.label}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>

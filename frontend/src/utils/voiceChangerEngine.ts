@@ -200,6 +200,7 @@ export class VoiceChangerEngine {
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private destNode: MediaStreamAudioDestinationNode | null = null;
+  private monitorDestNode: MediaStreamAudioDestinationNode | null = null;
   private audioEl: HTMLAudioElement | null = null; // Main output (virtual cable / selected output device, never muted by monitor toggle)
   private monitorEl: HTMLAudioElement | null = null; // Dedicated headphone monitor (always default speaker, controlled by monitor toggle)
   private monitorEnabled = true;
@@ -321,6 +322,7 @@ export class VoiceChangerEngine {
     this.analyser.fftSize = 256;
 
     this.destNode = ctx.createMediaStreamDestination();
+    this.monitorDestNode = ctx.createMediaStreamDestination();
 
     // Wire DSP graph
     this.inputBus.connect(this.highpass);
@@ -342,16 +344,21 @@ export class VoiceChangerEngine {
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
     this.analyser.connect(this.destNode);
+    this.analyser.connect(this.monitorDestNode);
 
     if (!this.audioEl) {
       this.audioEl = document.createElement('audio');
       this.audioEl.autoplay = true;
+      this.audioEl.style.display = 'none';
+      document.body.appendChild(this.audioEl);
       this.audioEl.srcObject = this.destNode.stream;
     }
     if (!this.monitorEl) {
       this.monitorEl = document.createElement('audio');
       this.monitorEl.autoplay = true;
-      this.monitorEl.srcObject = this.destNode.stream;
+      this.monitorEl.style.display = 'none';
+      document.body.appendChild(this.monitorEl);
+      this.monitorEl.srcObject = this.monitorDestNode.stream;
     }
 
     this.applyDSPParams();
@@ -417,16 +424,18 @@ export class VoiceChangerEngine {
     }
   }
 
-  async setOutputDevice(deviceId: string) {
+  async setOutputDevice(deviceId: string): Promise<boolean> {
     this.outputDeviceId = deviceId;
+    let ok = true;
     if (this.audioEl && typeof (this.audioEl as any).setSinkId === 'function') {
       try {
         await (this.audioEl as any).setSinkId(deviceId || '');
       } catch {
-        // Fallback to default device
+        ok = false;
       }
     }
     this.syncOutputRouting();
+    return ok;
   }
 
   private applyDSPParams() {
@@ -816,6 +825,16 @@ export class VoiceChangerEngine {
     this.stopLive();
     this.stopRecordedSample();
     this.stopSoundboard();
+    if (this.audioEl) {
+      this.audioEl.srcObject = null;
+      this.audioEl.remove();
+      this.audioEl = null;
+    }
+    if (this.monitorEl) {
+      this.monitorEl.srcObject = null;
+      this.monitorEl.remove();
+      this.monitorEl = null;
+    }
     if (this.robotOsc) {
       try {
         this.robotOsc.stop();
