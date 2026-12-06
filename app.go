@@ -39,8 +39,11 @@ type App struct {
 	screenshotMu      sync.Mutex
 	screenshotActive  bool
 	preCaptureState   preCaptureWindowState
-	douyinCmd         *exec.Cmd
-	douyinMutex sync.Mutex
+	douyinCmd           *exec.Cmd
+	douyinMutex         sync.Mutex
+	webVideoVisible     bool
+	webVideoPort        int
+	webVideoPlatformKey string
 }
 
 // NewApp creates a new App application struct
@@ -83,7 +86,7 @@ func (a *App) startup(ctx context.Context) {
 
 // shutdown is called when the app stops
 func (a *App) shutdown(ctx context.Context) {
-	_ = a.CloseWebVideoWindow()
+	_ = a.DestroyWebVideoWindow()
 	a.stopScreenshotService()
 	a.stopGamesHub()
 	if store := db.GetStore(); store != nil {
@@ -790,15 +793,10 @@ func (a *App) GetVideoHistory() ([]db.VideoHistory, error) {
 	return store.GetHistory(20)
 }
 
-// OpenWebVideoWindow 唤起系统级极简画中画小窗，支持抖音、B站、爱奇艺及自定义视频站 (各站点会话独立持久化，置顶于游戏最上层)
+// OpenWebVideoWindow 唤起或毫秒恢复系统级独立视频小窗（支持保活隐藏与 CDP 精准暂停/续播）
 func (a *App) OpenWebVideoWindow(platformKey string) error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
-
-	// 若已存在打开的窗口，无需重复唤起
-	if a.douyinCmd != nil && a.douyinCmd.Process != nil {
-		return nil
-	}
 
 	store := db.GetStore()
 	var platform *db.VideoPlatform
@@ -819,6 +817,31 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 			WindowHeight: 820,
 			ProfileDir:   "douyin_profile",
 		}
+	}
+
+	// 计算屏幕居中坐标
+	scrWidth, scrHeight := getScreenResolution()
+	posX := (scrWidth - platform.WindowWidth) / 2
+	posY := (scrHeight - platform.WindowHeight) / 2
+	if posX < 0 {
+		posX = 0
+	}
+	if posY < 0 {
+		posY = 0
+	}
+
+	// 若已有后台保活进程且平台一致：毫秒级唤醒并自动取消静音续播，免冷启动！
+	if a.douyinCmd != nil && a.douyinCmd.Process != nil {
+		if a.webVideoPlatformKey == platform.Key {
+			if setProcessTreeWindowsVisibility(uint32(a.douyinCmd.Process.Pid), true, posX, posY, platform.WindowWidth, platform.WindowHeight) {
+				a.webVideoVisible = true
+				port := a.webVideoPort
+				go cdpEvalMedia(port, false)
+				return nil
+			}
+		}
+		// 平台已切换或旧窗口已被手动关闭：先彻底销毁旧进程再重新启动
+		a.destroyWebVideoLocked()
 	}
 
 	// 优先使用 Google Chrome（解码与流畅度更佳），未安装时自动回退到 Microsoft Edge
@@ -848,18 +871,8 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 	profileDir := filepath.Join(appData, "lol-helper", platform.ProfileDir)
 	_ = os.MkdirAll(profileDir, 0755)
 
-	// 计算屏幕居中坐标 (确保弹出时精准位于屏幕正中央，而非左上方)
-	scrWidth, scrHeight := getScreenResolution()
-	posX := (scrWidth - platform.WindowWidth) / 2
-	posY := (scrHeight - platform.WindowHeight) / 2
-	if posX < 0 {
-		posX = 0
-	}
-	if posY < 0 {
-		posY = 0
-	}
-
-	cmd := exec.Command(browserPath,
+	cdpPort := allocateFreeLocalPort()
+	args := []string{
 		fmt.Sprintf("--app=%s", platform.URL),
 		fmt.Sprintf("--user-data-dir=%s", profileDir),
 		fmt.Sprintf("--window-size=%d,%d", platform.WindowWidth, platform.WindowHeight),
@@ -869,39 +882,57 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		"--disable-features=Translate",
 		"--no-first-run",
 		"--no-default-browser-check",
-	)
+	}
+	if cdpPort > 0 {
+		args = append(args,
+			fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
+			"--remote-allow-origins=*",
+		)
+	}
 
+	cmd := exec.Command(browserPath, args...)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	a.douyinCmd = cmd
+	a.webVideoVisible = true
+	a.webVideoPort = cdpPort
+	a.webVideoPlatformKey = platform.Key
 
 	// 记录到 SQLite 历史记录
 	if store != nil {
 		_ = store.RecordHistory(platform.Key, "launch", "Champion", 0)
 	}
 
-	// 启动后台持续置顶维护 (在整个视频播放期间持续轮询置顶，确保在英雄联盟无边框游戏画面正中央持续浮现，绝不被游戏覆盖)
+	// 启动后台持续置顶维护（仅在可见状态下置顶，隐藏保活期间零打扰、零开销）
 	go func(pid, x, y, w, h int) {
-		ticker := time.NewTicker(300 * time.Millisecond)
+		ticker := time.NewTicker(350 * time.Millisecond)
 		defer ticker.Stop()
 		for range ticker.C {
 			a.douyinMutex.Lock()
 			running := (a.douyinCmd != nil && a.douyinCmd.Process != nil && a.douyinCmd.Process.Pid == pid)
+			visible := a.webVideoVisible
 			a.douyinMutex.Unlock()
 			if !running {
 				break
 			}
-			pinProcessWindowsTopmost(pid, x, y, w, h)
+			if visible {
+				pinProcessWindowsTopmost(pid, x, y, w, h)
+			}
 		}
 	}(cmd.Process.Pid, posX, posY, platform.WindowWidth, platform.WindowHeight)
 
-	go func() {
-		_ = cmd.Wait()
+	go func(target *exec.Cmd) {
+		_ = target.Wait()
 		a.douyinMutex.Lock()
-		a.douyinCmd = nil
+		if a.douyinCmd == target {
+			a.douyinCmd = nil
+			a.webVideoVisible = false
+			a.webVideoPort = 0
+			a.webVideoPlatformKey = ""
+		}
 		a.douyinMutex.Unlock()
-	}()
+	}(cmd)
 
 	return nil
 }
@@ -911,27 +942,56 @@ func (a *App) OpenDouyinWindow() error {
 	return a.OpenWebVideoWindow("douyin")
 }
 
-// CloseWebVideoWindow 阵亡复活或用户关闭时毫秒级瞬闭小窗，纯 Win32 API 零黑框实现
+// CloseWebVideoWindow 复活时不再杀进程：通过 CDP 精准暂停+静音，并将窗口瞬间隐藏至后台保活，下次阵亡毫秒秒开续播
 func (a *App) CloseWebVideoWindow() error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
 
-	// 清理居中记录
-	centeredMu.Lock()
-	centeredWindows = make(map[uintptr]bool)
-	centeredMu.Unlock()
-
-	// 关键安全校验：若当前程序并未唤起视频子进程，直接返回，绝对不枚举全局窗口
 	if a.douyinCmd == nil || a.douyinCmd.Process == nil {
 		return nil
 	}
 
+	a.webVideoVisible = false
+	rootPID := uint32(a.douyinCmd.Process.Pid)
+	port := a.webVideoPort
+
+	// 1. 先精准暂停并静音页面中的 video/audio，确保后台绝对无声且不消耗视频解码 CPU
+	cdpEvalMedia(port, true)
+
+	// 2. 取消置顶并将窗口隐藏至后台
+	setProcessTreeWindowsVisibility(rootPID, false, 0, 0, 0, 0)
+	return nil
+}
+
+// DestroyWebVideoWindow 彻底关闭视频浏览器进程（应用退出或切换视频平台时调用，防止僵尸进程）
+func (a *App) DestroyWebVideoWindow() error {
+	a.douyinMutex.Lock()
+	defer a.douyinMutex.Unlock()
+	a.destroyWebVideoLocked()
+	return nil
+}
+
+func (a *App) destroyWebVideoLocked() {
+	centeredMu.Lock()
+	centeredWindows = make(map[uintptr]bool)
+	centeredMu.Unlock()
+
+	if a.douyinCmd == nil || a.douyinCmd.Process == nil {
+		a.webVideoVisible = false
+		a.webVideoPort = 0
+		a.webVideoPlatformKey = ""
+		return
+	}
+
 	rootPID := uint32(a.douyinCmd.Process.Pid)
 	a.douyinCmd = nil
+	a.webVideoVisible = false
+	a.webVideoPort = 0
+	a.webVideoPlatformKey = ""
 
 	targetPIDs := getProcessTreePIDs(rootPID)
 	if len(targetPIDs) == 0 {
-		return nil
+		return
 	}
 
 	pidSet := make(map[uint32]bool)
@@ -939,13 +999,9 @@ func (a *App) CloseWebVideoWindow() error {
 		pidSet[p] = true
 	}
 
-	// 1. 仅枚举属于本程序唤起的视频进程树的窗口，通过 Win32 PostMessage 发送 WM_CLOSE 毫秒级关闭
-	// 这样 Edge/Chrome 会正常将 session、cookies 和进度安全写盘入库
-	// 严格按 pidSet[pid] 匹配，绝对不按标题搜索，彻底杜绝误伤用户的个人浏览器！
 	cb := syscall.NewCallback(func(hwnd uintptr, lParam uintptr) uintptr {
 		var pid uint32
 		procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-
 		if pidSet[pid] {
 			procPostMessageW.Call(hwnd, wmClose, 0, 0)
 		}
@@ -953,16 +1009,12 @@ func (a *App) CloseWebVideoWindow() error {
 	})
 	procEnumWindows.Call(cb, 0)
 
-	// 2. 给予浏览器 350ms 充分保存登录态写盘后，使用纯 Win32 API 静默清理可能残留的孤儿进程
-	// 绝不调用 taskkill 或 powershell，彻底杜绝黑色控制台窗口闪烁
 	pidsToClean := make([]uint32, len(targetPIDs))
 	copy(pidsToClean, targetPIDs)
 	go func() {
 		time.Sleep(350 * time.Millisecond)
 		killProcessTreePIDs(pidsToClean)
 	}()
-
-	return nil
 }
 
 // CloseDouyinWindow 兼容旧前端调用
