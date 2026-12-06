@@ -1032,4 +1032,62 @@ func (a *App) ToolboxQueryIPLocation(query, ip138Token string) (*toolbox.IPLocat
 	return toolbox.QueryIPLocation(query, ip138Token)
 }
 
+func (a *App) QueryOW2CNPlayer(battleTag, apiBase, token string) (*games.OW2PlayerSummary, error) {
+	return games.QueryOW2CNPlayer(battleTag, apiBase, token)
+}
+
+// OpenOW2CNStatsWindow 以独立持久化 Cookie 小窗打开守望先锋国服战绩工具（网易大神 / 网易DD / 国服官网）
+func (a *App) OpenOW2CNStatsWindow(site string) error {
+	targetURL := "https://ds.163.com/feed/ow/"
+	switch strings.ToLower(strings.TrimSpace(site)) {
+	case "blizzard", "ow":
+		targetURL = "https://ow.blizzard.cn/"
+	case "dd":
+		targetURL = "https://dd.163.com/"
+	}
+
+	localAppData := os.Getenv("LOCALAPPDATA")
+	browserCandidates := []string{
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+		filepath.Join(localAppData, `Google\Chrome\Application\chrome.exe`),
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+	}
+	browserExe := ""
+	for _, cand := range browserCandidates {
+		if cand != "" {
+			if _, err := os.Stat(cand); err == nil {
+				browserExe = cand
+				break
+			}
+		}
+	}
+	if browserExe == "" {
+		if a.ctx != nil {
+			wailsRuntime.BrowserOpenURL(a.ctx, targetURL)
+			return nil
+		}
+		return fmt.Errorf("未检测到 Edge/Chrome 浏览器")
+	}
+
+	baseDir, err := os.UserConfigDir()
+	if err != nil {
+		baseDir = os.TempDir()
+	}
+	profileDir := filepath.Join(baseDir, "lol-helper", "ow2_cn_profile")
+	_ = os.MkdirAll(profileDir, 0755)
+
+	cmd := exec.Command(
+		browserExe,
+		fmt.Sprintf("--app=%s", targetURL),
+		fmt.Sprintf("--user-data-dir=%s", profileDir),
+		"--window-size=1180,820",
+		"--no-first-run",
+		"--no-default-browser-check",
+	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Start()
+}
+
 

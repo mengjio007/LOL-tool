@@ -959,6 +959,38 @@ export namespace games {
 	        this.updatedAt = source["updatedAt"];
 	    }
 	}
+	export class OW2RecentMatch {
+	    mapName: string;
+	    hero: string;
+	    mode: string;
+	    result: string;
+	    eliminations: number;
+	    deaths: number;
+	    assists: number;
+	    damage: number;
+	    healing: number;
+	    duration: string;
+	    playedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OW2RecentMatch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapName = source["mapName"];
+	        this.hero = source["hero"];
+	        this.mode = source["mode"];
+	        this.result = source["result"];
+	        this.eliminations = source["eliminations"];
+	        this.deaths = source["deaths"];
+	        this.assists = source["assists"];
+	        this.damage = source["damage"];
+	        this.healing = source["healing"];
+	        this.duration = source["duration"];
+	        this.playedAt = source["playedAt"];
+	    }
+	}
 	export class OW2RoleRank {
 	    role: string;
 	    division: string;
@@ -984,7 +1016,12 @@ export namespace games {
 	    title: string;
 	    endorsement: number;
 	    privacy: string;
+	    region: string;
+	    source: string;
+	    gamesPlayed: number;
+	    winRate: number;
 	    ranks: OW2RoleRank[];
+	    recentMatches: OW2RecentMatch[];
 	    fetchedAt: string;
 	
 	    static createFrom(source: any = {}) {
@@ -999,7 +1036,12 @@ export namespace games {
 	        this.title = source["title"];
 	        this.endorsement = source["endorsement"];
 	        this.privacy = source["privacy"];
+	        this.region = source["region"];
+	        this.source = source["source"];
+	        this.gamesPlayed = source["gamesPlayed"];
+	        this.winRate = source["winRate"];
 	        this.ranks = this.convertValues(source["ranks"], OW2RoleRank);
+	        this.recentMatches = this.convertValues(source["recentMatches"], OW2RecentMatch);
 	        this.fetchedAt = source["fetchedAt"];
 	    }
 	
@@ -1021,6 +1063,7 @@ export namespace games {
 		    return a;
 		}
 	}
+	
 	
 	export class PubgModeStats {
 	    mode: string;

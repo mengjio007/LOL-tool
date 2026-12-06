@@ -254,6 +254,10 @@ export function OpenDouyinWindow() {
   return window['go']['main']['App']['OpenDouyinWindow']();
 }
 
+export function OpenOW2CNStatsWindow(arg1) {
+  return window['go']['main']['App']['OpenOW2CNStatsWindow'](arg1);
+}
+
 export function OpenWebVideoWindow(arg1) {
   return window['go']['main']['App']['OpenWebVideoWindow'](arg1);
 }
@@ -264,6 +268,10 @@ export function PinScreenshotToScreen(arg1, arg2, arg3) {
 
 export function PlayVBCableTestTone() {
   return window['go']['main']['App']['PlayVBCableTestTone']();
+}
+
+export function QueryOW2CNPlayer(arg1, arg2, arg3) {
+  return window['go']['main']['App']['QueryOW2CNPlayer'](arg1, arg2, arg3);
 }
 
 export function QueryOW2Player(arg1) {

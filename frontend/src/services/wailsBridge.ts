@@ -256,6 +256,20 @@ export interface OW2RoleRank {
   rankIcon: string;
 }
 
+export interface OW2RecentMatch {
+  mapName: string;
+  hero: string;
+  mode: string;
+  result: string;
+  eliminations: number;
+  deaths: number;
+  assists: number;
+  damage: number;
+  healing: number;
+  duration: string;
+  playedAt: string;
+}
+
 export interface OW2PlayerSummary {
   battleTag: string;
   username: string;
@@ -263,7 +277,12 @@ export interface OW2PlayerSummary {
   title: string;
   endorsement: number;
   privacy: string;
+  region?: string;
+  source?: string;
+  gamesPlayed?: number;
+  winRate?: number;
   ranks: OW2RoleRank[];
+  recentMatches?: OW2RecentMatch[];
   fetchedAt: string;
 }
 
@@ -620,6 +639,8 @@ declare global {
           ToolboxAESEncrypt: (plaintext: string, passphrase: string) => Promise<string>;
           ToolboxAESDecrypt: (ciphertextB64: string, passphrase: string) => Promise<string>;
           ToolboxQueryIPLocation: (query: string, ip138Token: string) => Promise<ToolboxIPLocationResult>;
+          QueryOW2CNPlayer: (battleTag: string, apiBase: string, token: string) => Promise<OW2PlayerSummary>;
+          OpenOW2CNStatsWindow: (site: string) => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1577,5 +1598,18 @@ export const WailsBridge = {
       return await window.go.main.App.ToolboxQueryIPLocation(query, ip138Token);
     }
     throw new Error('Wails runtime unavailable');
+  },
+
+  async queryOW2CNPlayer(battleTag: string, apiBase: string, token = ''): Promise<OW2PlayerSummary> {
+    if (window.go?.main?.App?.QueryOW2CNPlayer) {
+      return await window.go.main.App.QueryOW2CNPlayer(battleTag, apiBase, token);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async openOW2CNStatsWindow(site: 'dashen' | 'blizzard' | 'dd' = 'dashen'): Promise<void> {
+    if (window.go?.main?.App?.OpenOW2CNStatsWindow) {
+      await window.go.main.App.OpenOW2CNStatsWindow(site);
+    }
   },
 };

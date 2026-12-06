@@ -140,11 +140,15 @@ export function OpenDirectoryInExplorer(arg1:string):Promise<void>;
 
 export function OpenDouyinWindow():Promise<void>;
 
+export function OpenOW2CNStatsWindow(arg1:string):Promise<void>;
+
 export function OpenWebVideoWindow(arg1:string):Promise<void>;
 
 export function PinScreenshotToScreen(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function PlayVBCableTestTone():Promise<void>;
+
+export function QueryOW2CNPlayer(arg1:string,arg2:string,arg3:string):Promise<games.OW2PlayerSummary>;
 
 export function QueryOW2Player(arg1:string):Promise<games.OW2PlayerSummary>;
 
