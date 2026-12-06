@@ -150,7 +150,8 @@ func setVideoWindowVisibility(cachedHWND uintptr, rootPID uint32, show bool, x, 
 		if show {
 			procShowWindowWin32.Call(hwnd, swShowWindow)
 			procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWin)
-			forceForeground(hwnd)
+			procBringWindowToTop.Call(hwnd)
+			procSetForegroundWindow.Call(hwnd)
 		} else {
 			procSetWindowPos.Call(hwnd, hwndNoTop, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoAct)
 			procShowWindowWin32.Call(hwnd, swHideWindow)
