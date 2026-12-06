@@ -821,15 +821,23 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		}
 	}
 
-	edgePath := `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
-	if _, err := os.Stat(edgePath); os.IsNotExist(err) {
-		edgePath = `C:\Program Files\Microsoft\Edge\Application\msedge.exe`
+	// 优先使用 Google Chrome（解码与流畅度更佳），未安装时自动回退到 Microsoft Edge
+	localAppData := os.Getenv("LOCALAPPDATA")
+	browserCandidates := []string{
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+		filepath.Join(localAppData, `Google\Chrome\Application\chrome.exe`),
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
 	}
-	if _, err := os.Stat(edgePath); os.IsNotExist(err) {
-		edgePath = `C:\Program Files\Google\Chrome\Application\chrome.exe`
-	}
-	if _, err := os.Stat(edgePath); os.IsNotExist(err) {
-		edgePath = `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`
+	browserPath := browserCandidates[len(browserCandidates)-1]
+	for _, cand := range browserCandidates {
+		if cand != "" {
+			if _, err := os.Stat(cand); err == nil {
+				browserPath = cand
+				break
+			}
+		}
 	}
 
 	appData := os.Getenv("APPDATA")
@@ -851,17 +859,16 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		posY = 0
 	}
 
-	cmd := exec.Command(edgePath,
+	cmd := exec.Command(browserPath,
 		fmt.Sprintf("--app=%s", platform.URL),
 		fmt.Sprintf("--user-data-dir=%s", profileDir),
 		fmt.Sprintf("--window-size=%d,%d", platform.WindowWidth, platform.WindowHeight),
 		fmt.Sprintf("--window-position=%d,%d", posX, posY),
 		"--disable-notifications",
 		"--disable-background-mode",
-		"--disable-features=Translate,msStartupBoost",
+		"--disable-features=Translate",
 		"--no-first-run",
 		"--no-default-browser-check",
-		"--disable-blink-features=AutomationControlled",
 	)
 
 	if err := cmd.Start(); err != nil {
