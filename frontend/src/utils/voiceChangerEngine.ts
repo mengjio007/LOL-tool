@@ -199,10 +199,12 @@ export class VoiceChangerEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
-  private destNode: MediaStreamAudioDestinationNode | null = null;
+  private mainOutGain: GainNode | null = null;
   private monitorDestNode: MediaStreamAudioDestinationNode | null = null;
-  private audioEl: HTMLAudioElement | null = null; // Main output (virtual cable / selected output device, never muted by monitor toggle)
   private monitorEl: HTMLAudioElement | null = null; // Dedicated headphone monitor (always default speaker, controlled by monitor toggle)
+  private fallbackDestNode: MediaStreamAudioDestinationNode | null = null;
+  private fallbackAudioEl: HTMLAudioElement | null = null;
+  private usingCtxSinkId = false;
   private monitorEnabled = true;
 
   // Playback test clip & soundboard state
@@ -321,7 +323,8 @@ export class VoiceChangerEngine {
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 256;
 
-    this.destNode = ctx.createMediaStreamDestination();
+    this.mainOutGain = ctx.createGain();
+    this.mainOutGain.gain.value = 1.0;
     this.monitorDestNode = ctx.createMediaStreamDestination();
 
     // Wire DSP graph
@@ -343,16 +346,26 @@ export class VoiceChangerEngine {
     this.reverbSum.connect(this.compressor);
     this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
-    this.analyser.connect(this.destNode);
-    this.analyser.connect(this.monitorDestNode);
 
-    if (!this.audioEl) {
-      this.audioEl = document.createElement('audio');
-      this.audioEl.autoplay = true;
-      this.audioEl.style.display = 'none';
-      document.body.appendChild(this.audioEl);
-      this.audioEl.srcObject = this.destNode.stream;
+    // Prefer native AudioContext.setSinkId (direct WASAPI routing to VB-Cable in Chromium/WebView2 — avoids HTMLAudioElement MediaStream sink bugs!)
+    if (typeof (ctx as any).setSinkId === 'function') {
+      this.usingCtxSinkId = true;
+      this.analyser.connect(this.mainOutGain);
+      this.mainOutGain.connect(ctx.destination);
+    } else {
+      this.usingCtxSinkId = false;
+      this.fallbackDestNode = ctx.createMediaStreamDestination();
+      this.analyser.connect(this.mainOutGain);
+      this.mainOutGain.connect(this.fallbackDestNode);
+      this.fallbackAudioEl = document.createElement('audio');
+      this.fallbackAudioEl.autoplay = true;
+      this.fallbackAudioEl.style.display = 'none';
+      document.body.appendChild(this.fallbackAudioEl);
+      this.fallbackAudioEl.srcObject = this.fallbackDestNode.stream;
     }
+
+    // Dedicated headphone monitor (always plays to system default speaker)
+    this.analyser.connect(this.monitorDestNode);
     if (!this.monitorEl) {
       this.monitorEl = document.createElement('audio');
       this.monitorEl.autoplay = true;
@@ -362,7 +375,11 @@ export class VoiceChangerEngine {
     }
 
     this.applyDSPParams();
-    this.syncOutputRouting();
+    if (this.outputDeviceId) {
+      await this.setOutputDevice(this.outputDeviceId);
+    } else {
+      this.syncOutputRouting();
+    }
   }
 
   setPreset(preset: VoicePreset) {
@@ -412,14 +429,15 @@ export class VoiceChangerEngine {
 
   private syncOutputRouting() {
     const hasCustomOutput = Boolean(this.outputDeviceId && this.outputDeviceId !== 'default');
-    if (this.audioEl) {
-      // If routing to a virtual cable / custom device, NEVER mute main output (so teammates always hear you!)
-      // If using default speaker directly, main output respects monitorEnabled so toggling monitor off silences speaker.
-      this.audioEl.muted = hasCustomOutput ? false : !this.monitorEnabled;
+    const mainActive = hasCustomOutput ? true : this.monitorEnabled;
+    if (this.mainOutGain && this.ctx) {
+      this.mainOutGain.gain.setTargetAtTime(mainActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+    }
+    if (this.fallbackAudioEl) {
+      this.fallbackAudioEl.muted = !mainActive;
     }
     if (this.monitorEl) {
-      // Dedicated headphone monitor only activates when main output is routed to another device (e.g. VB-Cable / NetEase Virtual Audio)
-      // so you hear yourself in headphones without double-audio echo!
+      // Dedicated headphone monitor only activates when main output is routed to another device (e.g. VB-Cable)
       this.monitorEl.muted = hasCustomOutput ? !this.monitorEnabled : true;
     }
   }
@@ -427,9 +445,15 @@ export class VoiceChangerEngine {
   async setOutputDevice(deviceId: string): Promise<boolean> {
     this.outputDeviceId = deviceId;
     let ok = true;
-    if (this.audioEl && typeof (this.audioEl as any).setSinkId === 'function') {
+    if (this.usingCtxSinkId && this.ctx && typeof (this.ctx as any).setSinkId === 'function') {
       try {
-        await (this.audioEl as any).setSinkId(deviceId || '');
+        await (this.ctx as any).setSinkId(deviceId || '');
+      } catch {
+        ok = false;
+      }
+    } else if (this.fallbackAudioEl && typeof (this.fallbackAudioEl as any).setSinkId === 'function') {
+      try {
+        await (this.fallbackAudioEl as any).setSinkId(deviceId || '');
       } catch {
         ok = false;
       }
@@ -510,8 +534,8 @@ export class VoiceChangerEngine {
       await this.setOutputDevice(this.outputDeviceId);
     }
     this.syncOutputRouting();
-    if (this.audioEl) {
-      await this.audioEl.play().catch(() => {});
+    if (this.fallbackAudioEl) {
+      await this.fallbackAudioEl.play().catch(() => {});
     }
     if (this.monitorEl) {
       await this.monitorEl.play().catch(() => {});
@@ -614,8 +638,8 @@ export class VoiceChangerEngine {
       await this.setOutputDevice(this.outputDeviceId);
     }
     this.syncOutputRouting();
-    if (this.audioEl) {
-      await this.audioEl.play().catch(() => {});
+    if (this.fallbackAudioEl) {
+      await this.fallbackAudioEl.play().catch(() => {});
     }
     if (this.monitorEl) {
       await this.monitorEl.play().catch(() => {});
@@ -679,12 +703,15 @@ export class VoiceChangerEngine {
       src.connect(this.masterGain);
     }
 
-    if (this.audioEl) {
-      this.audioEl.muted = false;
-      if (this.outputDeviceId) {
-        await this.setOutputDevice(this.outputDeviceId);
-      }
-      await this.audioEl.play().catch(() => {});
+    if (this.outputDeviceId) {
+      await this.setOutputDevice(this.outputDeviceId);
+    }
+    this.syncOutputRouting();
+    if (this.fallbackAudioEl) {
+      await this.fallbackAudioEl.play().catch(() => {});
+    }
+    if (this.monitorEl) {
+      await this.monitorEl.play().catch(() => {});
     }
 
     src.onended = () => {
@@ -705,8 +732,8 @@ export class VoiceChangerEngine {
       await this.setOutputDevice(this.outputDeviceId);
     }
     this.syncOutputRouting();
-    if (this.audioEl) {
-      await this.audioEl.play().catch(() => {});
+    if (this.fallbackAudioEl) {
+      await this.fallbackAudioEl.play().catch(() => {});
     }
     if (this.monitorEl) {
       await this.monitorEl.play().catch(() => {});
@@ -825,10 +852,10 @@ export class VoiceChangerEngine {
     this.stopLive();
     this.stopRecordedSample();
     this.stopSoundboard();
-    if (this.audioEl) {
-      this.audioEl.srcObject = null;
-      this.audioEl.remove();
-      this.audioEl = null;
+    if (this.fallbackAudioEl) {
+      this.fallbackAudioEl.srcObject = null;
+      this.fallbackAudioEl.remove();
+      this.fallbackAudioEl = null;
     }
     if (this.monitorEl) {
       this.monitorEl.srcObject = null;
