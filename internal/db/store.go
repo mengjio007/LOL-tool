@@ -139,6 +139,9 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
+	if err := s.migrateGameHub(); err != nil {
+		return err
+	}
 
 	// 初始预置 4 大平台：抖音、哔哩哔哩、爱奇艺、自定义流
 	seeds := []VideoPlatform{

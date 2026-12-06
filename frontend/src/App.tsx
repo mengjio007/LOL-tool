@@ -8,6 +8,7 @@ import {
   defaultSoundPackConfig,
   defaultWellnessConfig,
   defaultFriendChatConfig,
+  defaultGamesHubConfig,
 } from './services/wailsBridge';
 import type {
   Config,
@@ -20,6 +21,10 @@ import type {
   ChampionOption,
   SystemHealth,
   FriendInfo,
+  GameWorkspaceId,
+  RunningGameInfo,
+  CS2LiveState,
+  GamesHubConfig,
 } from './services/wailsBridge';
 import {
   Zap,
@@ -60,6 +65,16 @@ import {
   Mic,
   GripVertical,
   ArrowUpToLine,
+  ChevronDown,
+  Gamepad2,
+  Crosshair,
+  Shield,
+  Package,
+  Radio,
+  Activity,
+  Archive,
+  FileText,
+  Home,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -68,6 +83,11 @@ import { InGameMiniBar } from './components/InGameMiniBar';
 import { DeathVideoOverlay } from './components/DeathVideoOverlay';
 import { FriendsChatView } from './components/FriendsChatView';
 import { VoiceChangerView } from './components/VoiceChangerView';
+import { HubOverviewView } from './components/games/HubOverviewView';
+import { SingleplayerHubView } from './components/games/SingleplayerHubView';
+import { PubgView } from './components/games/PubgView';
+import { Cs2View } from './components/games/Cs2View';
+import { Ow2View } from './components/games/Ow2View';
 import type { DeathInfo, VideoPlatform, PlayerNote } from './services/wailsBridge';
 import { generateAndCopyShareCard } from './utils/shareCardCanvas';
 import { playGameEventSound, playChatNotificationSound } from './utils/soundEngine';
@@ -87,7 +107,51 @@ export default function App() {
     localStorage.setItem('lol_helper_lang', nextLang);
   };
 
-  const [activeTab, setActiveTab] = useState<'automation' | 'video' | 'analysis' | 'search' | 'companion' | 'friends' | 'voice'>('automation');
+  type AppTab =
+    | 'hub_overview'
+    | 'automation'
+    | 'video'
+    | 'analysis'
+    | 'search'
+    | 'friends'
+    | 'pubg_stats'
+    | 'pubg_profiles'
+    | 'cs2_gsi'
+    | 'cs2_crosshairs'
+    | 'ow2_career'
+    | 'ow2_counters'
+    | 'sp_mods'
+    | 'sp_saves'
+    | 'sp_notes'
+    | 'companion'
+    | 'voice';
+
+  const [activeWorkspace, setActiveWorkspace] = useState<GameWorkspaceId>('lol');
+  const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
+  const workspaceMenuRef = useRef<HTMLDivElement>(null);
+  const [runningGames, setRunningGames] = useState<RunningGameInfo[]>([]);
+  const [cs2LiveState, setCs2LiveState] = useState<CS2LiveState>({
+    connected: false,
+    mapName: '',
+    mode: '',
+    mapPhase: '',
+    roundPhase: '',
+    roundNum: 0,
+    scoreCT: 0,
+    scoreT: 0,
+    playerName: '',
+    team: '',
+    health: 0,
+    armor: 0,
+    money: 0,
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    mvps: 0,
+    activeWeapon: '',
+    updatedAt: '',
+  });
+  const [activeTab, setActiveTab] = useState<AppTab>('automation');
   const [isVoiceLive, setIsVoiceLive] = useState(false);
   const [teamFilter, setTeamFilter] = useState<'all' | 'blue' | 'red'>('all');
   const [isRefreshingAnalysis, setIsRefreshingAnalysis] = useState(false);
@@ -126,6 +190,7 @@ export default function App() {
     tiltGuard: defaultTiltGuardConfig,
     soundPack: defaultSoundPackConfig,
     wellness: defaultWellnessConfig,
+    gamesHub: defaultGamesHubConfig,
   });
 
   const [status, setStatus] = useState<ServiceStatus>({
@@ -290,20 +355,69 @@ export default function App() {
     return () => window.removeEventListener('resize', updateDynamicScale);
   }, [isMaximized, config.fontScale]);
 
-  // Click outside to close theme menu
+  // Click outside to close theme / workspace menus
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
         setShowThemeMenu(false);
       }
+      if (workspaceMenuRef.current && !workspaceMenuRef.current.contains(e.target as Node)) {
+        setShowWorkspaceMenu(false);
+      }
     };
-    if (showThemeMenu) {
+    if (showThemeMenu || showWorkspaceMenu) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [showThemeMenu]);
+  }, [showThemeMenu, showWorkspaceMenu]);
+
+  // Multi-game hub: process watcher & CS2 GSI live events
+  useEffect(() => {
+    WailsBridge.getRunningGames().then(setRunningGames);
+    WailsBridge.getCS2LiveState().then(setCs2LiveState);
+    const unsubRun = WailsBridge.onRunningGamesChange(setRunningGames);
+    const unsubCs2 = WailsBridge.onCS2GsiUpdate(setCs2LiveState);
+    const unsubLaunch = WailsBridge.onGameLaunched((info) => {
+      if (config.gamesHub?.autoSwitchOnLaunch && info?.moduleId) {
+        handleSelectWorkspace(info.moduleId as GameWorkspaceId);
+      }
+    });
+    return () => {
+      unsubRun();
+      unsubCs2();
+      unsubLaunch();
+    };
+  }, [config.gamesHub?.autoSwitchOnLaunch]);
+
+  const defaultTabForWorkspace = (ws: GameWorkspaceId): AppTab => {
+    switch (ws) {
+      case 'home':
+        return 'hub_overview';
+      case 'lol':
+        return 'automation';
+      case 'pubg':
+        return 'pubg_stats';
+      case 'cs2':
+        return 'cs2_gsi';
+      case 'ow2':
+        return 'ow2_career';
+      case 'singleplayer':
+        return 'sp_mods';
+    }
+  };
+
+  const handleSelectWorkspace = (ws: GameWorkspaceId) => {
+    setActiveWorkspace(ws);
+    setActiveTab(defaultTabForWorkspace(ws));
+    setShowWorkspaceMenu(false);
+  };
+
+  const handleUpdateGamesHubConfig = (patch: Partial<GamesHubConfig>) => {
+    const cur = config.gamesHub || defaultGamesHubConfig;
+    updateConfig({ gamesHub: { ...cur, ...patch } });
+  };
 
   // Load platforms from SQLite on video tab visit
   useEffect(() => {
@@ -845,7 +959,9 @@ export default function App() {
   }
 
   const activeTabTitle =
-    activeTab === 'automation'
+    activeTab === 'hub_overview'
+      ? (lang === 'en' ? 'Game Hub Overview' : '多游戏助手总览')
+      : activeTab === 'automation'
       ? t.tabAutomation
       : activeTab === 'analysis'
       ? t.tabAnalysis
@@ -853,90 +969,265 @@ export default function App() {
       ? (lang === 'en' ? 'Friend Chat' : '好友聊天')
       : activeTab === 'search'
       ? t.tabSearch
+      : activeTab === 'video'
+      ? t.tabVideo
+      : activeTab === 'pubg_stats'
+      ? (lang === 'en' ? 'PUBG Career Stats' : 'PUBG 生涯战绩')
+      : activeTab === 'pubg_profiles'
+      ? (lang === 'en' ? 'PUBG Config Profiles' : 'PUBG 灵敏度与画质备份')
+      : activeTab === 'cs2_gsi'
+      ? (lang === 'en' ? 'CS2 Live GSI' : 'CS2 实时战况 (GSI)')
+      : activeTab === 'cs2_crosshairs'
+      ? (lang === 'en' ? 'CS2 Crosshair Library' : 'CS2 准星代码库')
+      : activeTab === 'ow2_career'
+      ? (lang === 'en' ? 'OW2 Career Lookup' : 'OW2 生涯战绩查询')
+      : activeTab === 'ow2_counters'
+      ? (lang === 'en' ? 'OW2 Hero Counters' : 'OW2 英雄克制速查')
+      : activeTab === 'sp_mods'
+      ? (lang === 'en' ? 'Singleplayer Mod Ledger' : '单机 Mod 账本与启停')
+      : activeTab === 'sp_saves'
+      ? (lang === 'en' ? 'Save Snapshots' : '单机存档快照管理')
+      : activeTab === 'sp_notes'
+      ? (lang === 'en' ? 'Notes & Paths' : '单机笔记与路径')
       : activeTab === 'companion'
       ? (lang === 'en' ? 'Desktop Companion' : '桌面伴侣')
-      : activeTab === 'voice'
-      ? (lang === 'en' ? 'Voice Changer' : '实时变声器')
-      : t.tabVideo;
+      : (lang === 'en' ? 'Voice Changer' : '实时变声器');
+
+  const enabledModules = config.gamesHub?.enabledModules || defaultGamesHubConfig.enabledModules;
+  const allWorkspaces: Array<{
+    id: GameWorkspaceId;
+    name: string;
+    shortTag: string;
+    icon: React.ComponentType<{ className?: string }>;
+    running: boolean;
+  }> = [
+    { id: 'home', name: lang === 'en' ? 'Hub Overview' : '游戏总览', shortTag: 'HUB', icon: Home, running: false },
+    { id: 'lol', name: lang === 'en' ? 'League of Legends' : '英雄联盟', shortTag: 'LOL', icon: Swords, running: status.connected || runningGames.some((g) => g.moduleId === 'lol') },
+    { id: 'pubg', name: 'PUBG', shortTag: 'PUBG', icon: Radio, running: runningGames.some((g) => g.moduleId === 'pubg') },
+    { id: 'cs2', name: 'CS2', shortTag: 'CS2', icon: Crosshair, running: cs2LiveState.connected || runningGames.some((g) => g.moduleId === 'cs2') },
+    { id: 'ow2', name: lang === 'en' ? 'Overwatch 2' : '守望先锋 2', shortTag: 'OW2', icon: Shield, running: runningGames.some((g) => g.moduleId === 'ow2') },
+    { id: 'singleplayer', name: lang === 'en' ? 'Singleplayer & Mods' : '单机 & Mod 空间', shortTag: 'MOD', icon: Package, running: runningGames.some((g) => g.moduleId === 'singleplayer') },
+  ];
+  const visibleWorkspaces = allWorkspaces.filter((w) => w.id === 'home' || enabledModules.includes(w.id));
+  const currentWorkspaceMeta = allWorkspaces.find((w) => w.id === activeWorkspace) || allWorkspaces[1];
+  const CurrentWsIcon = currentWorkspaceMeta.icon;
+
+  const workspaceNavItems: Array<{
+    id: AppTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: boolean;
+    count?: number;
+  }> =
+    activeWorkspace === 'home'
+      ? [{ id: 'hub_overview', label: lang === 'en' ? 'Overview' : '总览面板', icon: Gamepad2 }]
+      : activeWorkspace === 'lol'
+      ? [
+          { id: 'automation', label: t.tabAutomation, icon: Zap },
+          { id: 'analysis', label: t.tabAnalysis, icon: Swords, badge: Boolean(analysis && analysis.hasData) },
+          { id: 'friends', label: lang === 'en' ? 'Messages' : '好友聊天', icon: MessageSquare, count: totalUnreadChat },
+          { id: 'search', label: t.tabSearch, icon: Search },
+          { id: 'video', label: t.tabVideo, icon: Film, badge: Boolean(config.deathVideo?.enabled) },
+        ]
+      : activeWorkspace === 'pubg'
+      ? [
+          { id: 'pubg_stats', label: lang === 'en' ? 'Career Stats' : '生涯战绩', icon: Search },
+          { id: 'pubg_profiles', label: lang === 'en' ? 'INI Profiles' : '配置与灵敏度', icon: Sliders },
+        ]
+      : activeWorkspace === 'cs2'
+      ? [
+          { id: 'cs2_gsi', label: lang === 'en' ? 'Live GSI' : '实时战况 GSI', icon: Activity, badge: cs2LiveState.connected },
+          { id: 'cs2_crosshairs', label: lang === 'en' ? 'Crosshairs' : '准星代码库', icon: Crosshair },
+        ]
+      : activeWorkspace === 'ow2'
+      ? [
+          { id: 'ow2_career', label: lang === 'en' ? 'Career Stats' : '生涯查询', icon: Search },
+          { id: 'ow2_counters', label: lang === 'en' ? 'Hero Counters' : '克制速查', icon: Shield },
+        ]
+      : [
+          { id: 'sp_mods', label: lang === 'en' ? 'Mod Ledger' : 'Mod 账本', icon: Sliders },
+          { id: 'sp_saves', label: lang === 'en' ? 'Save Snapshots' : '存档快照', icon: Archive },
+          { id: 'sp_notes', label: lang === 'en' ? 'Notes & Paths' : '笔记与目录', icon: FileText },
+        ];
+
+  const globalToolNavItems: Array<{
+    id: AppTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: boolean;
+  }> = [
+    { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive },
+    {
+      id: 'companion',
+      label: lang === 'en' ? 'Companion' : '桌面伴侣',
+      icon: Heart,
+      badge: Boolean(config.wellness?.breakReminderEnabled || config.wellness?.bedtimeEnabled || config.wellness?.autoShutdownAfterMatch),
+    },
+  ];
 
   return (
     <div className="relative flex w-full h-full select-none bg-[var(--theme-bg)] text-[var(--theme-text,#e6edf3)] border border-[var(--theme-border)] rounded-2xl overflow-hidden shadow-2xl transition-colors duration-200">
       {/* Left macOS Sidebar */}
       <aside className="w-[214px] shrink-0 apple-sidebar flex flex-col justify-between z-20">
         <div className="flex flex-col min-h-0">
-          {/* Draggable Brand Header */}
-          <div className="draggable px-4 pt-4 pb-3 flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-[9px] border border-[var(--theme-border)] overflow-hidden shrink-0 shadow-sm">
-              <img src={appLogo} alt="Logo" className="w-full h-full object-cover" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-semibold tracking-tight text-white truncate">
-                {t.appTitle}
-              </div>
-              <button
-                onClick={() => openSettings('updates')}
-                title={updateInfo?.hasUpdate ? t.hasNewVersionDot : t.checkVersionTooltip}
-                className="non-draggable flex items-center gap-1 text-[10px] text-slate-400 hover:text-[var(--theme-primary)] font-mono transition-colors cursor-pointer"
-              >
-                <span>{appVersion}</span>
-                {updateInfo?.hasUpdate && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Compact Client Status Card (Always visible in sidebar) */}
-          <div className="px-3 pb-3">
-            <div className="rounded-xl p-2.5 surface-inset space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      status.connected ? 'bg-[#30d158]' : 'bg-[#ff453a]'
-                    }`}
-                  />
-                  <span className="text-[11px] font-semibold text-white truncate">
-                    {status.connected
-                      ? status.summoner?.displayName || status.summoner?.gameName || t.clientReady
-                      : t.waitingClient}
-                  </span>
+          {/* Draggable Workspace Switcher Header (Plan B: Workspace Dropdown) */}
+          <div className="draggable px-3 pt-3.5 pb-2.5 relative" ref={workspaceMenuRef}>
+            <button
+              onClick={() => setShowWorkspaceMenu((prev) => !prev)}
+              className="non-draggable w-full px-2.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-[var(--theme-border)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              title={lang === 'en' ? 'Switch Game Workspace' : '切换游戏工作空间'}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-[9px] border border-[var(--theme-border)] bg-[var(--theme-primary)]/15 flex items-center justify-center shrink-0 relative overflow-hidden">
+                  {activeWorkspace === 'lol' ? (
+                    <img src={appLogo} alt="Logo" className="w-full h-full object-cover" />
+                  ) : (
+                    <CurrentWsIcon className="w-4 h-4 text-[var(--theme-primary)]" />
+                  )}
+                  {currentWorkspaceMeta.running && (
+                    <span className="w-2 h-2 rounded-full bg-[#30d158] border border-black absolute -right-0.5 -bottom-0.5" />
+                  )}
                 </div>
-                {status.connected && status.summoner && (
-                  <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                    {t.level}{status.summoner.summonerLevel}
-                  </span>
-                )}
-              </div>
-
-              {status.connected ? (
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="truncate">{phaseInfo.text}</span>
-                  <span className="font-mono opacity-75">:{status.port}</span>
-                </div>
-              ) : (
-                status.statusMessage && (
-                  <div className="text-[10px] text-slate-400 leading-snug line-clamp-2">
-                    {translateStatusMessage(status.statusMessage, lang)}
+                <div className="min-w-0 text-left">
+                  <div className="text-[12px] font-semibold tracking-tight text-white truncate">
+                    {currentWorkspaceMeta.name}
                   </div>
-                )
-              )}
-            </div>
+                  <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
+                    <span>GameHub {appVersion}</span>
+                    {updateInfo?.hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
+                  </div>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                  showWorkspaceMenu ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showWorkspaceMenu && (
+              <div className="non-draggable absolute left-3 right-3 top-full mt-1 rounded-xl bg-[var(--theme-dropdown-bg)] p-1.5 shadow-2xl z-50 border border-[var(--theme-border)] space-y-0.5 apple-fade-in">
+                <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 flex items-center justify-between">
+                  <span>{lang === 'en' ? 'Switch Workspace' : '切换游戏空间'}</span>
+                  <span className="text-[9px] text-[var(--theme-primary)]">{runningGames.length} LIVE</span>
+                </div>
+                {visibleWorkspaces.map((ws) => {
+                  const WsIcon = ws.icon;
+                  const selected = ws.id === activeWorkspace;
+                  return (
+                    <button
+                      key={ws.id}
+                      onClick={() => handleSelectWorkspace(ws.id)}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--theme-primary)]/18 text-white'
+                          : 'hover:bg-white/[0.06] text-slate-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <WsIcon className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                        <span className="text-xs font-medium truncate">{ws.name}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {ws.running && <span className="w-2 h-2 rounded-full bg-[#30d158] animate-pulse" />}
+                        <span className="text-[9px] font-mono text-slate-400">{ws.shortTag}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Sidebar Navigation List */}
-          <nav className="px-2.5 space-y-1 text-[13px]">
-            {(
-              [
-                { id: 'automation', label: t.tabAutomation, icon: Zap, badge: false, count: 0 },
-                { id: 'analysis', label: t.tabAnalysis, icon: Swords, badge: Boolean(analysis && analysis.hasData), count: 0 },
-                { id: 'friends', label: lang === 'en' ? 'Messages' : '好友聊天', icon: MessageSquare, badge: false, count: totalUnreadChat },
-                { id: 'search', label: t.tabSearch, icon: Search, badge: false, count: 0 },
-                { id: 'video', label: t.tabVideo, icon: Film, badge: Boolean(config.deathVideo?.enabled), count: 0 },
-                { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive, count: 0 },
-                { id: 'companion', label: lang === 'en' ? 'Companion' : '桌面伴侣', icon: Heart, badge: Boolean(config.wellness?.breakReminderEnabled || config.wellness?.bedtimeEnabled || config.wellness?.autoShutdownAfterMatch), count: 0 },
-              ] as const
-            ).map((item) => {
+          {/* Context-Aware Status Card */}
+          <div className="px-3 pb-3">
+            {activeWorkspace === 'lol' ? (
+              <div className="rounded-xl p-2.5 surface-inset space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        status.connected ? 'bg-[#30d158]' : 'bg-[#ff453a]'
+                      }`}
+                    />
+                    <span className="text-[11px] font-semibold text-white truncate">
+                      {status.connected
+                        ? status.summoner?.displayName || status.summoner?.gameName || t.clientReady
+                        : t.waitingClient}
+                    </span>
+                  </div>
+                  {status.connected && status.summoner && (
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                      {t.level}{status.summoner.summonerLevel}
+                    </span>
+                  )}
+                </div>
+
+                {status.connected ? (
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span className="truncate">{phaseInfo.text}</span>
+                    <span className="font-mono opacity-75">:{status.port}</span>
+                  </div>
+                ) : (
+                  status.statusMessage && (
+                    <div className="text-[10px] text-slate-400 leading-snug line-clamp-2">
+                      {translateStatusMessage(status.statusMessage, lang)}
+                    </div>
+                  )
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl p-2.5 surface-inset space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        currentWorkspaceMeta.running || runningGames.length > 0 ? 'bg-[#30d158]' : 'bg-slate-500'
+                      }`}
+                    />
+                    <span className="text-[11px] font-semibold text-white truncate">
+                      {activeWorkspace === 'home'
+                        ? lang === 'en'
+                          ? `${runningGames.length} Games Running`
+                          : `${runningGames.length} 个游戏运行中`
+                        : currentWorkspaceMeta.running
+                        ? lang === 'en'
+                          ? 'Process Detected'
+                          : '游戏运行中'
+                        : lang === 'en'
+                        ? 'Standby'
+                        : '待命中'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">{currentWorkspaceMeta.shortTag}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {activeWorkspace === 'cs2' && cs2LiveState.connected
+                    ? `${cs2LiveState.mapName} · CT ${cs2LiveState.scoreCT}:${cs2LiveState.scoreT} T`
+                    : activeWorkspace === 'singleplayer'
+                    ? lang === 'en'
+                      ? 'Local Mod & Save Manager'
+                      : '本地 Mod 与存档管理'
+                    : lang === 'en'
+                    ? 'Background watcher active'
+                    : '后台进程监听已开启'}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sidebar Navigation List (Workspace Features + Fixed Global Tools) */}
+          <nav className="px-2.5 space-y-1 text-[13px] overflow-y-auto">
+            <div className="px-2.5 pt-0.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              {activeWorkspace === 'home'
+                ? lang === 'en'
+                  ? 'Dashboard'
+                  : '控制中心'
+                : lang === 'en'
+                ? 'Game Features'
+                : '当前空间功能'}
+            </div>
+            {workspaceNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -953,7 +1244,7 @@ export default function App() {
                     <Icon className="w-4 h-4 shrink-0 opacity-90" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.count > 0 ? (
+                  {item.count && item.count > 0 ? (
                     <span
                       className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
                         isActive ? 'bg-white/25 text-white' : 'bg-[#0a84ff] text-white'
@@ -964,7 +1255,38 @@ export default function App() {
                   ) : item.badge ? (
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : item.id === 'video' || item.id === 'voice' ? 'bg-[#30d158]' : 'bg-amber-400'
+                        isActive ? 'bg-white' : item.id === 'video' || item.id === 'cs2_gsi' ? 'bg-[#30d158]' : 'bg-amber-400'
+                      }`}
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+
+            <div className="pt-3 pb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-t border-white/[0.06] mt-2">
+              {lang === 'en' ? 'Global Tools' : '全局通用工具'}
+            </div>
+            {globalToolNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-[10px] font-medium cursor-pointer apple-sidebar-item ${
+                    isActive
+                      ? 'apple-sidebar-item-active'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon className="w-4 h-4 shrink-0 opacity-90" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge ? (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isActive ? 'bg-white' : item.id === 'voice' ? 'bg-[#30d158]' : 'bg-amber-400'
                       }`}
                     />
                   ) : null}
@@ -1216,6 +1538,55 @@ export default function App() {
         )}
 
         {/* TAB 1: Automation & Capabilities Controls */}
+        {/* Multi-Game Workspace Views */}
+        {activeTab === 'hub_overview' && (
+          <HubOverviewView
+            lang={lang}
+            runningGames={runningGames}
+            lolStatus={status}
+            cs2State={cs2LiveState}
+            hubConfig={config.gamesHub || defaultGamesHubConfig}
+            isVoiceLive={isVoiceLive}
+            onSelectWorkspace={handleSelectWorkspace}
+            onOpenGlobalTool={(tool) => setActiveTab(tool)}
+            onUpdateHubConfig={handleUpdateGamesHubConfig}
+          />
+        )}
+
+        {(activeTab === 'pubg_stats' || activeTab === 'pubg_profiles') && (
+          <PubgView
+            lang={lang}
+            subTab={activeTab === 'pubg_stats' ? 'stats' : 'profiles'}
+            hubConfig={config.gamesHub || defaultGamesHubConfig}
+            onUpdateHubConfig={handleUpdateGamesHubConfig}
+          />
+        )}
+
+        {(activeTab === 'cs2_gsi' || activeTab === 'cs2_crosshairs') && (
+          <Cs2View
+            lang={lang}
+            subTab={activeTab === 'cs2_gsi' ? 'gsi' : 'crosshairs'}
+            cs2State={cs2LiveState}
+            hubConfig={config.gamesHub || defaultGamesHubConfig}
+            onUpdateHubConfig={handleUpdateGamesHubConfig}
+          />
+        )}
+
+        {(activeTab === 'ow2_career' || activeTab === 'ow2_counters') && (
+          <Ow2View
+            lang={lang}
+            subTab={activeTab === 'ow2_career' ? 'career' : 'counters'}
+          />
+        )}
+
+        {(activeTab === 'sp_mods' || activeTab === 'sp_saves' || activeTab === 'sp_notes') && (
+          <SingleplayerHubView
+            lang={lang}
+            subTab={activeTab === 'sp_mods' ? 'mods' : activeTab === 'sp_saves' ? 'saves' : 'notes'}
+            onChangeSubTab={(sub) => setActiveTab(sub === 'mods' ? 'sp_mods' : sub === 'saves' ? 'sp_saves' : 'sp_notes')}
+          />
+        )}
+
         {activeTab === 'automation' && (
           <>
             {/* Today Session Dashboard & Anti-Tilt Guard */}

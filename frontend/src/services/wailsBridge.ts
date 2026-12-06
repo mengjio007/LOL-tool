@@ -81,6 +81,149 @@ export interface FriendChatConfig {
   volume: number;
 }
 
+export type GameWorkspaceId = 'home' | 'lol' | 'pubg' | 'cs2' | 'ow2' | 'singleplayer';
+
+export interface GamesHubConfig {
+  enabledModules: string[];
+  autoSwitchOnLaunch: boolean;
+  pubgApiKey: string;
+  pubgPlatform: string;
+  pubgConfigPath: string;
+  cs2GsiEnabled: boolean;
+  cs2GsiPort: number;
+  cs2DeathVideoBridge: boolean;
+  cs2CfgDir: string;
+}
+
+export interface RunningGameInfo {
+  moduleId: string;
+  displayName: string;
+  processName: string;
+  gameId: number;
+  startedAt: string;
+}
+
+export interface SingleplayerGame {
+  id: number;
+  name: string;
+  slug: string;
+  installDir: string;
+  modDir: string;
+  saveDir: string;
+  exeName: string;
+  notes: string;
+  coverColor: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface GameMod {
+  id: number;
+  gameId: number;
+  name: string;
+  version: string;
+  category: string;
+  sourceUrl: string;
+  filePath: string;
+  enabled: boolean;
+  dependencies: string;
+  notes: string;
+  updatedAt?: string;
+}
+
+export interface GameSaveSnapshot {
+  id: number;
+  gameId: number;
+  name: string;
+  note: string;
+  zipPath: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface CS2Crosshair {
+  id: number;
+  name: string;
+  author: string;
+  code: string;
+  tags: string;
+  isFavorite: boolean;
+  createdAt?: string;
+}
+
+export interface CS2LiveState {
+  connected: boolean;
+  mapName: string;
+  mode: string;
+  mapPhase: string;
+  roundPhase: string;
+  roundNum: number;
+  scoreCT: number;
+  scoreT: number;
+  playerName: string;
+  team: string;
+  health: number;
+  armor: number;
+  money: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  mvps: number;
+  activeWeapon: string;
+  updatedAt: string;
+}
+
+export interface PubgModeStats {
+  mode: string;
+  roundsPlayed: number;
+  wins: number;
+  top10s: number;
+  kills: number;
+  assists: number;
+  losses: number;
+  damageDealt: number;
+  headshotKills: number;
+  longestKill: number;
+  avgDamage: number;
+  kd: number;
+  winRate: number;
+}
+
+export interface PubgPlayerSummary {
+  playerId: string;
+  playerName: string;
+  platform: string;
+  recentMatchIds: string[];
+  modes: PubgModeStats[];
+  fetchedAt: string;
+}
+
+export interface PubgConfigProfile {
+  id: number;
+  name: string;
+  note: string;
+  filePath: string;
+  createdAt: string;
+}
+
+export interface OW2RoleRank {
+  role: string;
+  division: string;
+  tier: number;
+  rankIcon: string;
+}
+
+export interface OW2PlayerSummary {
+  battleTag: string;
+  username: string;
+  avatar: string;
+  title: string;
+  endorsement: number;
+  privacy: string;
+  ranks: OW2RoleRank[];
+  fetchedAt: string;
+}
+
 export interface SystemHealth {
   cpuPercent: number;
   memUsedGb: number;
@@ -187,6 +330,7 @@ export interface Config {
   soundPack?: SoundPackConfig;
   wellness?: WellnessConfig;
   friendChat?: FriendChatConfig;
+  gamesHub?: GamesHubConfig;
 }
 
 export interface DeathInfo {
@@ -363,6 +507,18 @@ export const defaultFriendChatConfig: FriendChatConfig = {
   volume: 75,
 };
 
+export const defaultGamesHubConfig: GamesHubConfig = {
+  enabledModules: ['lol', 'pubg', 'cs2', 'ow2', 'singleplayer'],
+  autoSwitchOnLaunch: false,
+  pubgApiKey: '',
+  pubgPlatform: 'steam',
+  pubgConfigPath: '',
+  cs2GsiEnabled: true,
+  cs2GsiPort: 59822,
+  cs2DeathVideoBridge: false,
+  cs2CfgDir: '',
+};
+
 // Safely access Wails runtime and bound methods
 declare global {
   interface Window {
@@ -422,6 +578,36 @@ declare global {
           GetVideoHistory: () => Promise<VideoHistory[]>;
           OpenWebVideoWindow: (platformKey: string) => Promise<void>;
           CloseWebVideoWindow: () => Promise<void>;
+          // Multi-game hub bindings
+          GetRunningGames: () => Promise<RunningGameInfo[]>;
+          SelectGameDirectory: (title: string) => Promise<string>;
+          OpenDirectoryInExplorer: (dirPath: string) => Promise<void>;
+          GetSingleplayerGames: () => Promise<SingleplayerGame[]>;
+          SaveSingleplayerGame: (g: SingleplayerGame) => Promise<SingleplayerGame>;
+          DeleteSingleplayerGame: (id: number) => Promise<void>;
+          GetGameMods: (gameID: number) => Promise<GameMod[]>;
+          SaveGameMod: (m: GameMod) => Promise<GameMod>;
+          ToggleGameMod: (modID: number, enable: boolean) => Promise<GameMod>;
+          DeleteGameMod: (modID: number) => Promise<void>;
+          ScanGameModsFromDir: (gameID: number) => Promise<number>;
+          GetGameSaves: (gameID: number) => Promise<GameSaveSnapshot[]>;
+          CreateGameSaveSnapshot: (gameID: number, name: string, note: string) => Promise<GameSaveSnapshot>;
+          RestoreGameSaveSnapshot: (saveID: number) => Promise<void>;
+          DeleteGameSaveSnapshot: (saveID: number) => Promise<void>;
+          QueryPubgPlayer: (apiKey: string, platform: string, playerName: string) => Promise<PubgPlayerSummary>;
+          DetectPubgConfigPath: () => Promise<string>;
+          GetPubgProfiles: () => Promise<PubgConfigProfile[]>;
+          BackupPubgConfig: (customPath: string, name: string, note: string) => Promise<PubgConfigProfile>;
+          RestorePubgConfig: (profileID: number, customPath: string) => Promise<void>;
+          DeletePubgProfile: (profileID: number) => Promise<void>;
+          GetCS2LiveState: () => Promise<CS2LiveState>;
+          SetCS2DeathVideoBridge: (enabled: boolean) => Promise<void>;
+          DetectCS2CfgDir: () => Promise<string>;
+          InstallCS2GSIConfig: (cfgDir: string, port: number) => Promise<string>;
+          GetCS2Crosshairs: () => Promise<CS2Crosshair[]>;
+          SaveCS2Crosshair: (c: CS2Crosshair) => Promise<CS2Crosshair>;
+          DeleteCS2Crosshair: (id: number) => Promise<void>;
+          QueryOW2Player: (battleTag: string) => Promise<OW2PlayerSummary>;
         };
       };
     };
@@ -477,6 +663,7 @@ export const WailsBridge = {
         soundPack: cfg.soundPack || defaultSoundPackConfig,
         wellness: cfg.wellness || defaultWellnessConfig,
         friendChat: cfg.friendChat || defaultFriendChatConfig,
+        gamesHub: cfg.gamesHub || defaultGamesHubConfig,
       };
     }
     return {
@@ -944,5 +1131,238 @@ export const WailsBridge = {
       return window.runtime.EventsOn('log:clear', callback);
     }
     return () => {};
+  },
+
+  // --- Multi-game hub methods ---
+  async getRunningGames(): Promise<RunningGameInfo[]> {
+    if (window.go?.main?.App?.GetRunningGames) {
+      return (await window.go.main.App.GetRunningGames()) || [];
+    }
+    return [];
+  },
+
+  onRunningGamesChange(callback: (games: RunningGameInfo[]) => void): () => void {
+    return subscribeWailsEvent('games:running_change', (list: RunningGameInfo[]) => {
+      callback(list || []);
+    });
+  },
+
+  onGameLaunched(callback: (info: RunningGameInfo) => void): () => void {
+    return subscribeWailsEvent('games:launched', (info: RunningGameInfo) => {
+      if (info) callback(info);
+    });
+  },
+
+  async selectGameDirectory(title: string): Promise<string> {
+    if (window.go?.main?.App?.SelectGameDirectory) {
+      return (await window.go.main.App.SelectGameDirectory(title)) || '';
+    }
+    return '';
+  },
+
+  async openDirectoryInExplorer(dirPath: string): Promise<void> {
+    if (window.go?.main?.App?.OpenDirectoryInExplorer) {
+      await window.go.main.App.OpenDirectoryInExplorer(dirPath);
+    }
+  },
+
+  async getSingleplayerGames(): Promise<SingleplayerGame[]> {
+    if (window.go?.main?.App?.GetSingleplayerGames) {
+      return (await window.go.main.App.GetSingleplayerGames()) || [];
+    }
+    return [];
+  },
+
+  async saveSingleplayerGame(g: SingleplayerGame): Promise<SingleplayerGame> {
+    if (window.go?.main?.App?.SaveSingleplayerGame) {
+      return await window.go.main.App.SaveSingleplayerGame(g);
+    }
+    return g;
+  },
+
+  async deleteSingleplayerGame(id: number): Promise<void> {
+    if (window.go?.main?.App?.DeleteSingleplayerGame) {
+      await window.go.main.App.DeleteSingleplayerGame(id);
+    }
+  },
+
+  async getGameMods(gameId: number): Promise<GameMod[]> {
+    if (window.go?.main?.App?.GetGameMods) {
+      return (await window.go.main.App.GetGameMods(gameId)) || [];
+    }
+    return [];
+  },
+
+  async saveGameMod(m: GameMod): Promise<GameMod> {
+    if (window.go?.main?.App?.SaveGameMod) {
+      return await window.go.main.App.SaveGameMod(m);
+    }
+    return m;
+  },
+
+  async toggleGameMod(modId: number, enable: boolean): Promise<GameMod> {
+    if (window.go?.main?.App?.ToggleGameMod) {
+      return await window.go.main.App.ToggleGameMod(modId, enable);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async deleteGameMod(modId: number): Promise<void> {
+    if (window.go?.main?.App?.DeleteGameMod) {
+      await window.go.main.App.DeleteGameMod(modId);
+    }
+  },
+
+  async scanGameModsFromDir(gameId: number): Promise<number> {
+    if (window.go?.main?.App?.ScanGameModsFromDir) {
+      return await window.go.main.App.ScanGameModsFromDir(gameId);
+    }
+    return 0;
+  },
+
+  async getGameSaves(gameId: number): Promise<GameSaveSnapshot[]> {
+    if (window.go?.main?.App?.GetGameSaves) {
+      return (await window.go.main.App.GetGameSaves(gameId)) || [];
+    }
+    return [];
+  },
+
+  async createGameSaveSnapshot(gameId: number, name: string, note: string): Promise<GameSaveSnapshot> {
+    if (window.go?.main?.App?.CreateGameSaveSnapshot) {
+      return await window.go.main.App.CreateGameSaveSnapshot(gameId, name, note);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async restoreGameSaveSnapshot(saveId: number): Promise<void> {
+    if (window.go?.main?.App?.RestoreGameSaveSnapshot) {
+      await window.go.main.App.RestoreGameSaveSnapshot(saveId);
+    }
+  },
+
+  async deleteGameSaveSnapshot(saveId: number): Promise<void> {
+    if (window.go?.main?.App?.DeleteGameSaveSnapshot) {
+      await window.go.main.App.DeleteGameSaveSnapshot(saveId);
+    }
+  },
+
+  async queryPubgPlayer(apiKey: string, platform: string, playerName: string): Promise<PubgPlayerSummary> {
+    if (window.go?.main?.App?.QueryPubgPlayer) {
+      return await window.go.main.App.QueryPubgPlayer(apiKey, platform, playerName);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async detectPubgConfigPath(): Promise<string> {
+    if (window.go?.main?.App?.DetectPubgConfigPath) {
+      return await window.go.main.App.DetectPubgConfigPath();
+    }
+    return '';
+  },
+
+  async getPubgProfiles(): Promise<PubgConfigProfile[]> {
+    if (window.go?.main?.App?.GetPubgProfiles) {
+      return (await window.go.main.App.GetPubgProfiles()) || [];
+    }
+    return [];
+  },
+
+  async backupPubgConfig(customPath: string, name: string, note: string): Promise<PubgConfigProfile> {
+    if (window.go?.main?.App?.BackupPubgConfig) {
+      return await window.go.main.App.BackupPubgConfig(customPath, name, note);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async restorePubgConfig(profileId: number, customPath: string): Promise<void> {
+    if (window.go?.main?.App?.RestorePubgConfig) {
+      await window.go.main.App.RestorePubgConfig(profileId, customPath);
+    }
+  },
+
+  async deletePubgProfile(profileId: number): Promise<void> {
+    if (window.go?.main?.App?.DeletePubgProfile) {
+      await window.go.main.App.DeletePubgProfile(profileId);
+    }
+  },
+
+  async getCS2LiveState(): Promise<CS2LiveState> {
+    if (window.go?.main?.App?.GetCS2LiveState) {
+      return await window.go.main.App.GetCS2LiveState();
+    }
+    return {
+      connected: false,
+      mapName: '',
+      mode: '',
+      mapPhase: '',
+      roundPhase: '',
+      roundNum: 0,
+      scoreCT: 0,
+      scoreT: 0,
+      playerName: '',
+      team: '',
+      health: 0,
+      armor: 0,
+      money: 0,
+      kills: 0,
+      deaths: 0,
+      assists: 0,
+      mvps: 0,
+      activeWeapon: '',
+      updatedAt: '',
+    };
+  },
+
+  onCS2GsiUpdate(callback: (state: CS2LiveState) => void): () => void {
+    return subscribeWailsEvent('cs2:gsi_update', (state: CS2LiveState) => {
+      if (state) callback(state);
+    });
+  },
+
+  async setCS2DeathVideoBridge(enabled: boolean): Promise<void> {
+    if (window.go?.main?.App?.SetCS2DeathVideoBridge) {
+      await window.go.main.App.SetCS2DeathVideoBridge(enabled);
+    }
+  },
+
+  async detectCS2CfgDir(): Promise<string> {
+    if (window.go?.main?.App?.DetectCS2CfgDir) {
+      return await window.go.main.App.DetectCS2CfgDir();
+    }
+    return '';
+  },
+
+  async installCS2GSIConfig(cfgDir: string, port: number): Promise<string> {
+    if (window.go?.main?.App?.InstallCS2GSIConfig) {
+      return await window.go.main.App.InstallCS2GSIConfig(cfgDir, port);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async getCS2Crosshairs(): Promise<CS2Crosshair[]> {
+    if (window.go?.main?.App?.GetCS2Crosshairs) {
+      return (await window.go.main.App.GetCS2Crosshairs()) || [];
+    }
+    return [];
+  },
+
+  async saveCS2Crosshair(c: CS2Crosshair): Promise<CS2Crosshair> {
+    if (window.go?.main?.App?.SaveCS2Crosshair) {
+      return await window.go.main.App.SaveCS2Crosshair(c);
+    }
+    return c;
+  },
+
+  async deleteCS2Crosshair(id: number): Promise<void> {
+    if (window.go?.main?.App?.DeleteCS2Crosshair) {
+      await window.go.main.App.DeleteCS2Crosshair(id);
+    }
+  },
+
+  async queryOW2Player(battleTag: string): Promise<OW2PlayerSummary> {
+    if (window.go?.main?.App?.QueryOW2Player) {
+      return await window.go.main.App.QueryOW2Player(battleTag);
+    }
+    throw new Error('Wails runtime unavailable');
   },
 };

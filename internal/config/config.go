@@ -68,6 +68,18 @@ type FriendChatConfig struct {
 	Volume       int  `json:"volume"`       // 提示音音量 10-100 (默认 75)
 }
 
+type GamesHubConfig struct {
+	EnabledModules      []string `json:"enabledModules"`      // 启用的游戏模块: lol, pubg, cs2, ow2, singleplayer
+	AutoSwitchOnLaunch  bool     `json:"autoSwitchOnLaunch"`  // 检测到游戏启动时自动切换 Workspace
+	PubgApiKey          string   `json:"pubgApiKey"`          // PUBG 官方开发者 API Key
+	PubgPlatform        string   `json:"pubgPlatform"`        // steam / kakao / psn / xbox
+	PubgConfigPath      string   `json:"pubgConfigPath"`      // PUBG GameUserSettings.ini 自定义路径
+	Cs2GsiEnabled       bool     `json:"cs2GsiEnabled"`       // 开启 CS2 GSI 本地实时状态接收
+	Cs2GsiPort          int      `json:"cs2GsiPort"`          // CS2 GSI HTTP 端口 (默认 59822)
+	Cs2DeathVideoBridge bool     `json:"cs2DeathVideoBridge"` // CS2 阵亡时联动死亡摸鱼视频
+	Cs2CfgDir           string   `json:"cs2CfgDir"`           // CS2 cfg 目录路径
+}
+
 type Config struct {
 	AutoAccept     bool             `json:"autoAccept"`
 	AcceptDelayMs  int              `json:"acceptDelayMs"`
@@ -87,6 +99,7 @@ type Config struct {
 	SoundPack      SoundPackConfig  `json:"soundPack"`
 	Wellness       WellnessConfig   `json:"wellness"`
 	FriendChat     FriendChatConfig `json:"friendChat"`
+	GamesHub       GamesHubConfig   `json:"gamesHub"`
 }
 
 var (
@@ -151,6 +164,18 @@ var (
 		Volume:       75,
 	}
 
+	DefaultGamesHub = GamesHubConfig{
+		EnabledModules:      []string{"lol", "pubg", "cs2", "ow2", "singleplayer"},
+		AutoSwitchOnLaunch:  false,
+		PubgApiKey:          "",
+		PubgPlatform:        "steam",
+		PubgConfigPath:      "",
+		Cs2GsiEnabled:       true,
+		Cs2GsiPort:          59822,
+		Cs2DeathVideoBridge: false,
+		Cs2CfgDir:           "",
+	}
+
 	defaultConfig = Config{
 		AutoAccept:     true,
 		AcceptDelayMs:  800,
@@ -170,6 +195,7 @@ var (
 		SoundPack:      DefaultSoundPack,
 		Wellness:       DefaultWellness,
 		FriendChat:     DefaultFriendChat,
+		GamesHub:       DefaultGamesHub,
 	}
 	cfgMu      sync.RWMutex
 	saveMu     sync.Mutex
@@ -237,6 +263,15 @@ func Normalize(cfg *Config) {
 		cfg.FriendChat = DefaultFriendChat
 	} else if cfg.FriendChat.Volume > 100 {
 		cfg.FriendChat.Volume = 100
+	}
+	if len(cfg.GamesHub.EnabledModules) == 0 {
+		cfg.GamesHub.EnabledModules = append([]string{}, DefaultGamesHub.EnabledModules...)
+	}
+	if cfg.GamesHub.PubgPlatform == "" {
+		cfg.GamesHub.PubgPlatform = DefaultGamesHub.PubgPlatform
+	}
+	if cfg.GamesHub.Cs2GsiPort <= 0 || cfg.GamesHub.Cs2GsiPort > 65535 {
+		cfg.GamesHub.Cs2GsiPort = DefaultGamesHub.Cs2GsiPort
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"lol/internal/articles"
 	"lol/internal/config"
 	"lol/internal/db"
+	"lol/internal/games"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
 	"lol/internal/service"
@@ -31,6 +32,8 @@ import (
 type App struct {
 	ctx         context.Context
 	manager     *service.Manager
+	gameWatcher *games.Watcher
+	cs2GSI      *games.CS2GSIServer
 	douyinCmd   *exec.Cmd
 	douyinMutex sync.Mutex
 }
@@ -69,11 +72,13 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 	a.manager.Start()
+	a.startGamesHub()
 }
 
 // shutdown is called when the app stops
 func (a *App) shutdown(ctx context.Context) {
 	_ = a.CloseWebVideoWindow()
+	a.stopGamesHub()
 	if store := db.GetStore(); store != nil {
 		_ = store.Close()
 	}
