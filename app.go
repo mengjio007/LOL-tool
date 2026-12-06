@@ -25,6 +25,7 @@ import (
 	"lol/internal/service"
 	"lol/internal/sysmon"
 	"lol/internal/updater"
+	"lol/internal/vbcable"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -522,6 +523,10 @@ func (a *App) DeleteSoundboardClip(fileName string) error {
 		return err
 	}
 	return os.Remove(filepath.Join(dir, safeName))
+}
+
+func (a *App) InstallVBCable() error {
+	return vbcable.InstallBundledVBCable()
 }
 
 func (a *App) GetRandomVideoURL(folder string) (string, error) {

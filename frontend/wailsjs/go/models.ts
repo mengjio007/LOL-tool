@@ -323,6 +323,50 @@ export namespace config {
 	        this.favoriteChampions = source["favoriteChampions"];
 	    }
 	}
+	export class ScreenshotConfig {
+	    enabled: boolean;
+	    hotkey: string;
+	    hideWindowOnCapture: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScreenshotConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.hotkey = source["hotkey"];
+	        this.hideWindowOnCapture = source["hideWindowOnCapture"];
+	    }
+	}
+	export class GamesHubConfig {
+	    enabledModules: string[];
+	    autoSwitchOnLaunch: boolean;
+	    pubgApiKey: string;
+	    pubgPlatform: string;
+	    pubgConfigPath: string;
+	    cs2GsiEnabled: boolean;
+	    cs2GsiPort: number;
+	    cs2DeathVideoBridge: boolean;
+	    cs2CfgDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GamesHubConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabledModules = source["enabledModules"];
+	        this.autoSwitchOnLaunch = source["autoSwitchOnLaunch"];
+	        this.pubgApiKey = source["pubgApiKey"];
+	        this.pubgPlatform = source["pubgPlatform"];
+	        this.pubgConfigPath = source["pubgConfigPath"];
+	        this.cs2GsiEnabled = source["cs2GsiEnabled"];
+	        this.cs2GsiPort = source["cs2GsiPort"];
+	        this.cs2DeathVideoBridge = source["cs2DeathVideoBridge"];
+	        this.cs2CfgDir = source["cs2CfgDir"];
+	    }
+	}
 	export class FriendChatConfig {
 	    enabled: boolean;
 	    soundEnabled: boolean;
@@ -444,6 +488,8 @@ export namespace config {
 	    soundPack: SoundPackConfig;
 	    wellness: WellnessConfig;
 	    friendChat: FriendChatConfig;
+	    gamesHub: GamesHubConfig;
+	    screenshot: ScreenshotConfig;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -469,6 +515,8 @@ export namespace config {
 	        this.soundPack = this.convertValues(source["soundPack"], SoundPackConfig);
 	        this.wellness = this.convertValues(source["wellness"], WellnessConfig);
 	        this.friendChat = this.convertValues(source["friendChat"], FriendChatConfig);
+	        this.gamesHub = this.convertValues(source["gamesHub"], GamesHubConfig);
+	        this.screenshot = this.convertValues(source["screenshot"], ScreenshotConfig);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -493,11 +541,150 @@ export namespace config {
 	
 	
 	
+	
+	
 
 }
 
 export namespace db {
 	
+	export class CS2Crosshair {
+	    id: number;
+	    name: string;
+	    author: string;
+	    code: string;
+	    tags: string;
+	    isFavorite: boolean;
+	    // Go type: time
+	    createdAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new CS2Crosshair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.author = source["author"];
+	        this.code = source["code"];
+	        this.tags = source["tags"];
+	        this.isFavorite = source["isFavorite"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class GameMod {
+	    id: number;
+	    gameId: number;
+	    name: string;
+	    version: string;
+	    category: string;
+	    sourceUrl: string;
+	    filePath: string;
+	    enabled: boolean;
+	    dependencies: string;
+	    notes: string;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new GameMod(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.gameId = source["gameId"];
+	        this.name = source["name"];
+	        this.version = source["version"];
+	        this.category = source["category"];
+	        this.sourceUrl = source["sourceUrl"];
+	        this.filePath = source["filePath"];
+	        this.enabled = source["enabled"];
+	        this.dependencies = source["dependencies"];
+	        this.notes = source["notes"];
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class GameSaveSnapshot {
+	    id: number;
+	    gameId: number;
+	    name: string;
+	    note: string;
+	    zipPath: string;
+	    sizeBytes: number;
+	    // Go type: time
+	    createdAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new GameSaveSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.gameId = source["gameId"];
+	        this.name = source["name"];
+	        this.note = source["note"];
+	        this.zipPath = source["zipPath"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class PlayerNote {
 	    puuid: string;
 	    summonerName: string;
@@ -516,6 +703,97 @@ export namespace db {
 	        this.summonerName = source["summonerName"];
 	        this.tag = source["tag"];
 	        this.note = source["note"];
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PubgConfigProfile {
+	    id: number;
+	    name: string;
+	    note: string;
+	    filePath: string;
+	    // Go type: time
+	    createdAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new PubgConfigProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.note = source["note"];
+	        this.filePath = source["filePath"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SingleplayerGame {
+	    id: number;
+	    name: string;
+	    slug: string;
+	    installDir: string;
+	    modDir: string;
+	    saveDir: string;
+	    exeName: string;
+	    notes: string;
+	    coverColor: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new SingleplayerGame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.slug = source["slug"];
+	        this.installDir = source["installDir"];
+	        this.modDir = source["modDir"];
+	        this.saveDir = source["saveDir"];
+	        this.exeName = source["exeName"];
+	        this.notes = source["notes"];
+	        this.coverColor = source["coverColor"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
 	
@@ -631,6 +909,218 @@ export namespace db {
 
 }
 
+export namespace games {
+	
+	export class CS2LiveState {
+	    connected: boolean;
+	    mapName: string;
+	    mode: string;
+	    mapPhase: string;
+	    roundPhase: string;
+	    roundNum: number;
+	    scoreCT: number;
+	    scoreT: number;
+	    playerName: string;
+	    team: string;
+	    health: number;
+	    armor: number;
+	    money: number;
+	    kills: number;
+	    deaths: number;
+	    assists: number;
+	    mvps: number;
+	    activeWeapon: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CS2LiveState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connected = source["connected"];
+	        this.mapName = source["mapName"];
+	        this.mode = source["mode"];
+	        this.mapPhase = source["mapPhase"];
+	        this.roundPhase = source["roundPhase"];
+	        this.roundNum = source["roundNum"];
+	        this.scoreCT = source["scoreCT"];
+	        this.scoreT = source["scoreT"];
+	        this.playerName = source["playerName"];
+	        this.team = source["team"];
+	        this.health = source["health"];
+	        this.armor = source["armor"];
+	        this.money = source["money"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.assists = source["assists"];
+	        this.mvps = source["mvps"];
+	        this.activeWeapon = source["activeWeapon"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class OW2RoleRank {
+	    role: string;
+	    division: string;
+	    tier: number;
+	    rankIcon: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OW2RoleRank(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.role = source["role"];
+	        this.division = source["division"];
+	        this.tier = source["tier"];
+	        this.rankIcon = source["rankIcon"];
+	    }
+	}
+	export class OW2PlayerSummary {
+	    battleTag: string;
+	    username: string;
+	    avatar: string;
+	    title: string;
+	    endorsement: number;
+	    privacy: string;
+	    ranks: OW2RoleRank[];
+	    fetchedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OW2PlayerSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.battleTag = source["battleTag"];
+	        this.username = source["username"];
+	        this.avatar = source["avatar"];
+	        this.title = source["title"];
+	        this.endorsement = source["endorsement"];
+	        this.privacy = source["privacy"];
+	        this.ranks = this.convertValues(source["ranks"], OW2RoleRank);
+	        this.fetchedAt = source["fetchedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class PubgModeStats {
+	    mode: string;
+	    roundsPlayed: number;
+	    wins: number;
+	    top10s: number;
+	    kills: number;
+	    assists: number;
+	    losses: number;
+	    damageDealt: number;
+	    headshotKills: number;
+	    longestKill: number;
+	    avgDamage: number;
+	    kd: number;
+	    winRate: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PubgModeStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.roundsPlayed = source["roundsPlayed"];
+	        this.wins = source["wins"];
+	        this.top10s = source["top10s"];
+	        this.kills = source["kills"];
+	        this.assists = source["assists"];
+	        this.losses = source["losses"];
+	        this.damageDealt = source["damageDealt"];
+	        this.headshotKills = source["headshotKills"];
+	        this.longestKill = source["longestKill"];
+	        this.avgDamage = source["avgDamage"];
+	        this.kd = source["kd"];
+	        this.winRate = source["winRate"];
+	    }
+	}
+	export class PubgPlayerSummary {
+	    playerId: string;
+	    playerName: string;
+	    platform: string;
+	    recentMatchIds: string[];
+	    modes: PubgModeStats[];
+	    fetchedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PubgPlayerSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.playerId = source["playerId"];
+	        this.playerName = source["playerName"];
+	        this.platform = source["platform"];
+	        this.recentMatchIds = source["recentMatchIds"];
+	        this.modes = this.convertValues(source["modes"], PubgModeStats);
+	        this.fetchedAt = source["fetchedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RunningGameInfo {
+	    moduleId: string;
+	    displayName: string;
+	    processName: string;
+	    gameId: number;
+	    startedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunningGameInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moduleId = source["moduleId"];
+	        this.displayName = source["displayName"];
+	        this.processName = source["processName"];
+	        this.gameId = source["gameId"];
+	        this.startedAt = source["startedAt"];
+	    }
+	}
+
+}
+
 export namespace lcu {
 	
 	export class ChatMessage {
@@ -732,6 +1222,47 @@ export namespace main {
 	        this.name = source["name"];
 	        this.fileName = source["fileName"];
 	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+
+}
+
+export namespace screenshot {
+	
+	export class CaptureResult {
+	    dataUrl: string;
+	    width: number;
+	    height: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CaptureResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dataUrl = source["dataUrl"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	    }
+	}
+	export class HotkeyStatus {
+	    enabled: boolean;
+	    hotkey: string;
+	    registered: boolean;
+	    conflict: boolean;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HotkeyStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.hotkey = source["hotkey"];
+	        this.registered = source["registered"];
+	        this.conflict = source["conflict"];
+	        this.message = source["message"];
 	    }
 	}
 

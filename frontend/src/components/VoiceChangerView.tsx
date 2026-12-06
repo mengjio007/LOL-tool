@@ -93,6 +93,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [clips, setClips] = useState<SoundboardClip[]>([]);
   const [playingClipName, setPlayingClipName] = useState<string | null>(null);
   const [applyFxToClip, setApplyFxToClip] = useState(false);
+  const [isInstallingDriver, setIsInstallingDriver] = useState(false);
 
   const getEngine = () => {
     if (!engineRef.current) {
@@ -949,15 +950,35 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="text-amber-200 leading-snug">
                 {isEn
-                  ? 'VB-Cable virtual audio driver not detected. Install free VB-Cable so teammates in League/KOOK/YY can hear your transformed voice.'
-                  : '未检测到 VB-Cable 虚拟声卡（目前仅自己能听，游戏内队友听不到）。因驱动授权与防杀软误报需手动安装，装完点右侧刷新即可：'}
+                  ? 'Virtual audio driver not detected (teammates cannot hear voice changer yet). Click to install the built-in virtual audio driver:'
+                  : '未检测到虚拟声卡驱动（目前仅自己能听，游戏内队友听不到），点击右侧一键安装内置虚拟声卡驱动（弹窗中点 Install Driver 即可）：'}
               </div>
               <button
-                onClick={() => WailsBridge.openBrowser('https://vb-audio.com/Cable/')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-400 hover:brightness-110 text-slate-950 font-semibold text-[11px] shrink-0 cursor-pointer transition-all"
+                disabled={isInstallingDriver}
+                onClick={async () => {
+                  setIsInstallingDriver(true);
+                  setErrorMsg(null);
+                  try {
+                    await WailsBridge.installVBCable();
+                    await refreshDevices();
+                  } catch (err: any) {
+                    setErrorMsg(String(err?.message || err));
+                  } finally {
+                    setIsInstallingDriver(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-amber-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-semibold text-[11px] shrink-0 cursor-pointer transition-all"
               >
                 <ExternalLink className="w-3 h-3" />
-                <span>{isEn ? 'Download VB-Cable (Free)' : '前往官网下载免费 VB-Cable'}</span>
+                <span>
+                  {isInstallingDriver
+                    ? isEn
+                      ? 'Installing...'
+                      : '正在启动安装...'
+                    : isEn
+                    ? 'Install Built-in Virtual Driver'
+                    : '一键安装内置虚拟声卡驱动'}
+                </span>
               </button>
             </div>
           )}

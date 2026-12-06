@@ -6,6 +6,10 @@ export function AcceptMatch() {
   return window['go']['main']['App']['AcceptMatch']();
 }
 
+export function BackupPubgConfig(arg1, arg2, arg3) {
+  return window['go']['main']['App']['BackupPubgConfig'](arg1, arg2, arg3);
+}
+
 export function CancelScheduledShutdown() {
   return window['go']['main']['App']['CancelScheduledShutdown']();
 }
@@ -16,6 +20,10 @@ export function CheckForUpdate() {
 
 export function ClearLogs() {
   return window['go']['main']['App']['ClearLogs']();
+}
+
+export function CloseAllPinnedScreenshots() {
+  return window['go']['main']['App']['CloseAllPinnedScreenshots']();
 }
 
 export function CloseApp() {
@@ -30,16 +38,60 @@ export function CloseWebVideoWindow() {
   return window['go']['main']['App']['CloseWebVideoWindow']();
 }
 
+export function CopyScreenshotToClipboard(arg1) {
+  return window['go']['main']['App']['CopyScreenshotToClipboard'](arg1);
+}
+
+export function CreateGameSaveSnapshot(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CreateGameSaveSnapshot'](arg1, arg2, arg3);
+}
+
+export function DeleteCS2Crosshair(arg1) {
+  return window['go']['main']['App']['DeleteCS2Crosshair'](arg1);
+}
+
+export function DeleteGameMod(arg1) {
+  return window['go']['main']['App']['DeleteGameMod'](arg1);
+}
+
+export function DeleteGameSaveSnapshot(arg1) {
+  return window['go']['main']['App']['DeleteGameSaveSnapshot'](arg1);
+}
+
 export function DeletePlayerNote(arg1) {
   return window['go']['main']['App']['DeletePlayerNote'](arg1);
+}
+
+export function DeletePubgProfile(arg1) {
+  return window['go']['main']['App']['DeletePubgProfile'](arg1);
+}
+
+export function DeleteSingleplayerGame(arg1) {
+  return window['go']['main']['App']['DeleteSingleplayerGame'](arg1);
 }
 
 export function DeleteSoundboardClip(arg1) {
   return window['go']['main']['App']['DeleteSoundboardClip'](arg1);
 }
 
+export function DestroyWebVideoWindow() {
+  return window['go']['main']['App']['DestroyWebVideoWindow']();
+}
+
+export function DetectCS2CfgDir() {
+  return window['go']['main']['App']['DetectCS2CfgDir']();
+}
+
+export function DetectPubgConfigPath() {
+  return window['go']['main']['App']['DetectPubgConfigPath']();
+}
+
 export function DownloadAndApplyUpdate(arg1) {
   return window['go']['main']['App']['DownloadAndApplyUpdate'](arg1);
+}
+
+export function FinishScreenshotSession() {
+  return window['go']['main']['App']['FinishScreenshotSession']();
 }
 
 export function GenerateHorseReport() {
@@ -52,6 +104,14 @@ export function GenerateHorseReportWithMode(arg1) {
 
 export function GetAppVersion() {
   return window['go']['main']['App']['GetAppVersion']();
+}
+
+export function GetCS2Crosshairs() {
+  return window['go']['main']['App']['GetCS2Crosshairs']();
+}
+
+export function GetCS2LiveState() {
+  return window['go']['main']['App']['GetCS2LiveState']();
 }
 
 export function GetChampionOptions() {
@@ -70,6 +130,14 @@ export function GetFriends() {
   return window['go']['main']['App']['GetFriends']();
 }
 
+export function GetGameMods(arg1) {
+  return window['go']['main']['App']['GetGameMods'](arg1);
+}
+
+export function GetGameSaves(arg1) {
+  return window['go']['main']['App']['GetGameSaves'](arg1);
+}
+
 export function GetLogs() {
   return window['go']['main']['App']['GetLogs']();
 }
@@ -78,8 +146,16 @@ export function GetMatchAnalysis() {
   return window['go']['main']['App']['GetMatchAnalysis']();
 }
 
+export function GetPinnedScreenshotCount() {
+  return window['go']['main']['App']['GetPinnedScreenshotCount']();
+}
+
 export function GetPlayerNotes() {
   return window['go']['main']['App']['GetPlayerNotes']();
+}
+
+export function GetPubgProfiles() {
+  return window['go']['main']['App']['GetPubgProfiles']();
 }
 
 export function GetRandomVideoURL(arg1) {
@@ -88,6 +164,18 @@ export function GetRandomVideoURL(arg1) {
 
 export function GetRemoteArticle(arg1, arg2) {
   return window['go']['main']['App']['GetRemoteArticle'](arg1, arg2);
+}
+
+export function GetRunningGames() {
+  return window['go']['main']['App']['GetRunningGames']();
+}
+
+export function GetScreenshotHotkeyStatus() {
+  return window['go']['main']['App']['GetScreenshotHotkeyStatus']();
+}
+
+export function GetSingleplayerGames() {
+  return window['go']['main']['App']['GetSingleplayerGames']();
 }
 
 export function GetStatus() {
@@ -118,6 +206,14 @@ export function ImportSoundboardClips() {
   return window['go']['main']['App']['ImportSoundboardClips']();
 }
 
+export function InstallCS2GSIConfig(arg1, arg2) {
+  return window['go']['main']['App']['InstallCS2GSIConfig'](arg1, arg2);
+}
+
+export function InstallVBCable() {
+  return window['go']['main']['App']['InstallVBCable']();
+}
+
 export function InviteFriendToLobby(arg1) {
   return window['go']['main']['App']['InviteFriendToLobby'](arg1);
 }
@@ -142,6 +238,10 @@ export function OpenBrowser(arg1) {
   return window['go']['main']['App']['OpenBrowser'](arg1);
 }
 
+export function OpenDirectoryInExplorer(arg1) {
+  return window['go']['main']['App']['OpenDirectoryInExplorer'](arg1);
+}
+
 export function OpenDouyinWindow() {
   return window['go']['main']['App']['OpenDouyinWindow']();
 }
@@ -150,12 +250,52 @@ export function OpenWebVideoWindow(arg1) {
   return window['go']['main']['App']['OpenWebVideoWindow'](arg1);
 }
 
+export function PinScreenshotToScreen(arg1, arg2, arg3) {
+  return window['go']['main']['App']['PinScreenshotToScreen'](arg1, arg2, arg3);
+}
+
+export function QueryOW2Player(arg1) {
+  return window['go']['main']['App']['QueryOW2Player'](arg1);
+}
+
+export function QueryPubgPlayer(arg1, arg2, arg3) {
+  return window['go']['main']['App']['QueryPubgPlayer'](arg1, arg2, arg3);
+}
+
 export function ReadSoundboardClipDataURL(arg1) {
   return window['go']['main']['App']['ReadSoundboardClipDataURL'](arg1);
 }
 
+export function RestoreGameSaveSnapshot(arg1) {
+  return window['go']['main']['App']['RestoreGameSaveSnapshot'](arg1);
+}
+
+export function RestorePubgConfig(arg1, arg2) {
+  return window['go']['main']['App']['RestorePubgConfig'](arg1, arg2);
+}
+
+export function SaveCS2Crosshair(arg1) {
+  return window['go']['main']['App']['SaveCS2Crosshair'](arg1);
+}
+
 export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
+}
+
+export function SaveGameMod(arg1) {
+  return window['go']['main']['App']['SaveGameMod'](arg1);
+}
+
+export function SaveScreenshotToFile(arg1) {
+  return window['go']['main']['App']['SaveScreenshotToFile'](arg1);
+}
+
+export function SaveSingleplayerGame(arg1) {
+  return window['go']['main']['App']['SaveSingleplayerGame'](arg1);
+}
+
+export function ScanGameModsFromDir(arg1) {
+  return window['go']['main']['App']['ScanGameModsFromDir'](arg1);
 }
 
 export function SearchPlayerAnalysis(arg1) {
@@ -164,6 +304,10 @@ export function SearchPlayerAnalysis(arg1) {
 
 export function SelectDirectory() {
   return window['go']['main']['App']['SelectDirectory']();
+}
+
+export function SelectGameDirectory(arg1) {
+  return window['go']['main']['App']['SelectGameDirectory'](arg1);
 }
 
 export function SendChatMessage(arg1) {
@@ -182,6 +326,10 @@ export function SetAlwaysOnTop(arg1) {
   return window['go']['main']['App']['SetAlwaysOnTop'](arg1);
 }
 
+export function SetCS2DeathVideoBridge(arg1) {
+  return window['go']['main']['App']['SetCS2DeathVideoBridge'](arg1);
+}
+
 export function SetMiniMode(arg1) {
   return window['go']['main']['App']['SetMiniMode'](arg1);
 }
@@ -194,8 +342,16 @@ export function StartMatchmaking() {
   return window['go']['main']['App']['StartMatchmaking']();
 }
 
+export function StartScreenshotCapture() {
+  return window['go']['main']['App']['StartScreenshotCapture']();
+}
+
 export function StopMatchmaking() {
   return window['go']['main']['App']['StopMatchmaking']();
+}
+
+export function ToggleGameMod(arg1, arg2) {
+  return window['go']['main']['App']['ToggleGameMod'](arg1, arg2);
 }
 
 export function ToggleMaximizeWindow() {
@@ -212,6 +368,10 @@ export function TriggerTestGameEvent(arg1) {
 
 export function TriggerTestRespawn() {
   return window['go']['main']['App']['TriggerTestRespawn']();
+}
+
+export function UpdateScreenshotHotkey(arg1, arg2) {
+  return window['go']['main']['App']['UpdateScreenshotHotkey'](arg1, arg2);
 }
 
 export function UpdateVideoPlatformConfig(arg1, arg2, arg3, arg4, arg5) {

@@ -588,6 +588,7 @@ declare global {
           ImportSoundboardClips: () => Promise<SoundboardClip[]>;
           ReadSoundboardClipDataURL: (fileName: string) => Promise<string>;
           DeleteSoundboardClip: (fileName: string) => Promise<void>;
+          InstallVBCable: () => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1030,6 +1031,12 @@ export const WailsBridge = {
   async deleteSoundboardClip(fileName: string): Promise<void> {
     if (window.go?.main?.App?.DeleteSoundboardClip) {
       await window.go.main.App.DeleteSoundboardClip(fileName);
+    }
+  },
+
+  async installVBCable(): Promise<void> {
+    if (window.go?.main?.App?.InstallVBCable) {
+      await window.go.main.App.InstallVBCable();
     }
   },
 
