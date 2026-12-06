@@ -12,6 +12,7 @@ var (
 	procGetWindowRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetWindowRect")
 	procFindWindowExW      = syscall.NewLazyDLL("user32.dll").NewProc("FindWindowExW")
 	procGetClientRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetClientRect")
+	procGetDpiForWindow    = syscall.NewLazyDLL("user32.dll").NewProc("GetDpiForWindow")
 )
 
 const (
@@ -97,7 +98,8 @@ func pinSingleWindowTopmost(hwnd uintptr, x, y, w, h int, firstCenter bool) {
 }
 
 // clickDouyinRecommendTab 向抖音网页小窗的渲染子窗口后台投递一次点击（不移动真实鼠标），
-// 自动适配任意自定义窗口宽高（含窄/宽侧边栏响应式断点）与任意系统 DPI 缩放。
+// 在 Wails PerMonitorV2 DPI-Aware 进程中，通过 GetDpiForWindow 精确换算物理像素，
+// 并按真实 CSS 视口宽度自动适配窄/宽侧边栏。
 func clickDouyinRecommendTab(mainHWND uintptr, expectedWidth int) {
 	if !isWindowValid(mainHWND) {
 		return
@@ -108,34 +110,30 @@ func clickDouyinRecommendTab(mainHWND uintptr, expectedWidth int) {
 		targetHWND = mainHWND
 	}
 
-	if expectedWidth <= 0 {
-		expectedWidth = 1080
+	// 读取窗口真实系统 DPI 缩放比（100%=1.0, 125%=1.25, 150%=1.5, 200%=2.0）
+	dpr := 1.0
+	if procGetDpiForWindow.Find() == nil {
+		if dpi, _, _ := procGetDpiForWindow.Call(mainHWND); dpi >= 96 && dpi <= 384 {
+			dpr = float64(dpi) / 96.0
+		}
 	}
 
-	// 用渲染窗口实际宽度与配置逻辑宽度之比反推当前坐标系缩放比（适配任意窗口尺寸与 DPI）
-	scale := 1.0
+	// 计算网页真实 CSS 视口宽度，判断抖音侧边栏是窄栏 (<1240px) 还是宽栏 (>=1240px)
+	cssViewportW := float64(expectedWidth)
 	var cr winRect32
 	if r, _, _ := procGetClientRectWin32.Call(targetHWND, uintptr(unsafe.Pointer(&cr))); r != 0 && cr.Right > 200 {
-		logicalClientW := float64(expectedWidth - 14)
-		if logicalClientW < 200 {
-			logicalClientW = float64(expectedWidth)
-		}
-		computed := float64(cr.Right) / logicalClientW
-		if computed >= 0.85 && computed <= 3.0 {
-			scale = computed
-		}
+		cssViewportW = float64(cr.Right) / dpr
 	}
 
-	// 抖音网页版响应式侧边栏：宽度 < 1240px 为窄栏（图标+下文字），>= 1240px 展开为宽栏（左图标+右文字）
 	cssX := 36.0
 	cssY := 152.0
-	if expectedWidth >= 1240 {
+	if cssViewportW >= 1240.0 {
 		cssX = 64.0
 		cssY = 128.0
 	}
 
-	clickX := int(cssX * scale)
-	clickY := int(cssY * scale)
+	clickX := int(cssX * dpr)
+	clickY := int(cssY * dpr)
 	lParam := uintptr((clickY << 16) | (clickX & 0xFFFF))
 
 	procPostMessageW.Call(targetHWND, wmMouseMoveWin32, 0, lParam)
