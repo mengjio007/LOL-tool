@@ -15,10 +15,7 @@ import (
 const (
 	swHideWindow = 0
 	swShowWindow = 5
-	hwndTopmost  = ^uintptr(0)     // -1
 	hwndNoTop    = ^uintptr(0) - 1 // -2
-	swpNoSize    = 0x0001
-	swpNoMove    = 0x0002
 	swpNoAct     = 0x0010
 	swpShowWin   = 0x0040
 )
