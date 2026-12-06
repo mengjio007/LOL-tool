@@ -374,6 +374,22 @@ export function ToggleMaximizeWindow() {
   return window['go']['main']['App']['ToggleMaximizeWindow']();
 }
 
+export function ToolboxAESDecrypt(arg1, arg2) {
+  return window['go']['main']['App']['ToolboxAESDecrypt'](arg1, arg2);
+}
+
+export function ToolboxAESEncrypt(arg1, arg2) {
+  return window['go']['main']['App']['ToolboxAESEncrypt'](arg1, arg2);
+}
+
+export function ToolboxComputeHashes(arg1, arg2) {
+  return window['go']['main']['App']['ToolboxComputeHashes'](arg1, arg2);
+}
+
+export function ToolboxQueryIPLocation(arg1, arg2) {
+  return window['go']['main']['App']['ToolboxQueryIPLocation'](arg1, arg2);
+}
+
 export function TriggerTestDeath(arg1) {
   return window['go']['main']['App']['TriggerTestDeath'](arg1);
 }

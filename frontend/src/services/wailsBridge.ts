@@ -1,3 +1,26 @@
+export interface ToolboxHashResult {
+  md5Lower32: string;
+  md5Upper32: string;
+  md5Lower16: string;
+  md5Upper16: string;
+  sha1: string;
+  sha256: string;
+  sha512: string;
+  hmacSha256: string;
+}
+
+export interface ToolboxIPLocationResult {
+  ip: string;
+  resolvedFrom: string;
+  country: string;
+  province: string;
+  city: string;
+  isp: string;
+  fullAddr: string;
+  source: string;
+  ip138Url: string;
+}
+
 export interface AlgorithmConfig {
   customWeightsEnabled: boolean;
   damageWeight: number;    // 01 输出压制 (默认 22)
@@ -593,6 +616,10 @@ declare global {
           StartVBCablePCMBridge: () => Promise<string>;
           GetVBCableStats: () => Promise<{ connected: boolean; packetsWritten: number; peakPercent: number; lastError: string }>;
           PlayVBCableTestTone: () => Promise<void>;
+          ToolboxComputeHashes: (input: string, hmacKey: string) => Promise<ToolboxHashResult>;
+          ToolboxAESEncrypt: (plaintext: string, passphrase: string) => Promise<string>;
+          ToolboxAESDecrypt: (ciphertextB64: string, passphrase: string) => Promise<string>;
+          ToolboxQueryIPLocation: (query: string, ip138Token: string) => Promise<ToolboxIPLocationResult>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1512,5 +1539,43 @@ export const WailsBridge = {
     return subscribeWailsEvent('screenshot:hotkey_status', (st: ScreenshotHotkeyStatus) => {
       if (st) callback(st);
     });
+  },
+
+  // --- Dev & Utility Toolbox (v2.2.0) ---
+  async toolboxComputeHashes(input: string, hmacKey = ''): Promise<ToolboxHashResult> {
+    if (window.go?.main?.App?.ToolboxComputeHashes) {
+      return await window.go.main.App.ToolboxComputeHashes(input, hmacKey);
+    }
+    return {
+      md5Lower32: '',
+      md5Upper32: '',
+      md5Lower16: '',
+      md5Upper16: '',
+      sha1: '',
+      sha256: '',
+      sha512: '',
+      hmacSha256: '',
+    };
+  },
+
+  async toolboxAESEncrypt(plaintext: string, passphrase: string): Promise<string> {
+    if (window.go?.main?.App?.ToolboxAESEncrypt) {
+      return await window.go.main.App.ToolboxAESEncrypt(plaintext, passphrase);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async toolboxAESDecrypt(ciphertextB64: string, passphrase: string): Promise<string> {
+    if (window.go?.main?.App?.ToolboxAESDecrypt) {
+      return await window.go.main.App.ToolboxAESDecrypt(ciphertextB64, passphrase);
+    }
+    throw new Error('Wails runtime unavailable');
+  },
+
+  async toolboxQueryIPLocation(query: string, ip138Token = ''): Promise<ToolboxIPLocationResult> {
+    if (window.go?.main?.App?.ToolboxQueryIPLocation) {
+      return await window.go.main.App.ToolboxQueryIPLocation(query, ip138Token);
+    }
+    throw new Error('Wails runtime unavailable');
   },
 };

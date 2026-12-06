@@ -1366,6 +1366,65 @@ export namespace sysmon {
 
 }
 
+export namespace toolbox {
+	
+	export class HashResult {
+	    md5Lower32: string;
+	    md5Upper32: string;
+	    md5Lower16: string;
+	    md5Upper16: string;
+	    sha1: string;
+	    sha256: string;
+	    sha512: string;
+	    hmacSha256: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HashResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.md5Lower32 = source["md5Lower32"];
+	        this.md5Upper32 = source["md5Upper32"];
+	        this.md5Lower16 = source["md5Lower16"];
+	        this.md5Upper16 = source["md5Upper16"];
+	        this.sha1 = source["sha1"];
+	        this.sha256 = source["sha256"];
+	        this.sha512 = source["sha512"];
+	        this.hmacSha256 = source["hmacSha256"];
+	    }
+	}
+	export class IPLocationResult {
+	    ip: string;
+	    resolvedFrom: string;
+	    country: string;
+	    province: string;
+	    city: string;
+	    isp: string;
+	    fullAddr: string;
+	    source: string;
+	    ip138Url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IPLocationResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.resolvedFrom = source["resolvedFrom"];
+	        this.country = source["country"];
+	        this.province = source["province"];
+	        this.city = source["city"];
+	        this.isp = source["isp"];
+	        this.fullAddr = source["fullAddr"];
+	        this.source = source["source"];
+	        this.ip138Url = source["ip138Url"];
+	    }
+	}
+
+}
+
 export namespace updater {
 	
 	export class UpdateInfo {

@@ -24,6 +24,7 @@ import (
 	"lol/internal/screenshot"
 	"lol/internal/service"
 	"lol/internal/sysmon"
+	"lol/internal/toolbox"
 	"lol/internal/updater"
 	"lol/internal/vbcable"
 
@@ -1011,6 +1012,24 @@ func (a *App) DestroyWebVideoWindow() error {
 // CloseDouyinWindow 兼容旧前端调用
 func (a *App) CloseDouyinWindow() error {
 	return a.CloseWebVideoWindow()
+}
+
+// --- Dev & Utility Toolbox (v2.2.0) ---
+
+func (a *App) ToolboxComputeHashes(input, hmacKey string) toolbox.HashResult {
+	return toolbox.ComputeHashes(input, hmacKey)
+}
+
+func (a *App) ToolboxAESEncrypt(plaintext, passphrase string) (string, error) {
+	return toolbox.AESEncrypt(plaintext, passphrase)
+}
+
+func (a *App) ToolboxAESDecrypt(ciphertextB64, passphrase string) (string, error) {
+	return toolbox.AESDecrypt(ciphertextB64, passphrase)
+}
+
+func (a *App) ToolboxQueryIPLocation(query, ip138Token string) (*toolbox.IPLocationResult, error) {
+	return toolbox.QueryIPLocation(query, ip138Token)
 }
 
 

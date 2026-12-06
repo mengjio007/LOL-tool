@@ -80,6 +80,7 @@ import {
   FileText,
   Home,
   Camera,
+  Wrench,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -95,6 +96,7 @@ import { Cs2View } from './components/games/Cs2View';
 import { Ow2View } from './components/games/Ow2View';
 import { ScreenshotOverlay } from './components/ScreenshotOverlay';
 import { ScreenshotToolView } from './components/games/ScreenshotToolView';
+import { ToolboxView } from './components/ToolboxView';
 import type { DeathInfo, VideoPlatform, PlayerNote } from './services/wailsBridge';
 import { generateAndCopyShareCard } from './utils/shareCardCanvas';
 import { playGameEventSound, playChatNotificationSound } from './utils/soundEngine';
@@ -131,6 +133,7 @@ export default function App() {
     | 'sp_saves'
     | 'sp_notes'
     | 'screenshot'
+    | 'toolbox'
     | 'companion'
     | 'voice';
 
@@ -1043,6 +1046,8 @@ export default function App() {
       ? (lang === 'en' ? 'Notes & Paths' : '单机笔记与路径')
       : activeTab === 'screenshot'
       ? (lang === 'en' ? 'Screenshot & Pin' : '快捷截图与贴图')
+      : activeTab === 'toolbox'
+      ? (lang === 'en' ? 'Dev & Utility Toolbox' : '常用小工具箱')
       : activeTab === 'companion'
       ? (lang === 'en' ? 'Desktop Companion' : '桌面伴侣')
       : (lang === 'en' ? 'Voice Changer' : '实时变声器');
@@ -1115,6 +1120,11 @@ export default function App() {
       label: lang === 'en' ? 'Screenshot & Pin' : '截图与贴图',
       icon: Camera,
       badge: screenshotHotkeyStatus.registered,
+    },
+    {
+      id: 'toolbox',
+      label: lang === 'en' ? 'Utility Toolbox' : '常用小工具',
+      icon: Wrench,
     },
     { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive },
     {
@@ -1685,6 +1695,8 @@ export default function App() {
             onHotkeyStatusChange={setScreenshotHotkeyStatus}
           />
         )}
+
+        {activeTab === 'toolbox' && <ToolboxView lang={lang} />}
 
         {activeTab === 'automation' && (
           <>

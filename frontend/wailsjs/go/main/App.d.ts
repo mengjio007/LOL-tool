@@ -12,6 +12,7 @@ import {screenshot} from '../models';
 import {sysmon} from '../models';
 import {vbcable} from '../models';
 import {main} from '../models';
+import {toolbox} from '../models';
 
 export function AcceptMatch():Promise<void>;
 
@@ -198,6 +199,14 @@ export function StopMatchmaking():Promise<void>;
 export function ToggleGameMod(arg1:number,arg2:boolean):Promise<db.GameMod>;
 
 export function ToggleMaximizeWindow():Promise<void>;
+
+export function ToolboxAESDecrypt(arg1:string,arg2:string):Promise<string>;
+
+export function ToolboxAESEncrypt(arg1:string,arg2:string):Promise<string>;
+
+export function ToolboxComputeHashes(arg1:string,arg2:string):Promise<toolbox.HashResult>;
+
+export function ToolboxQueryIPLocation(arg1:string,arg2:string):Promise<toolbox.IPLocationResult>;
 
 export function TriggerTestDeath(arg1:number):Promise<void>;
 
