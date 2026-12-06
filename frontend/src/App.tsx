@@ -1558,7 +1558,12 @@ export default function App() {
 
         {/* Main Scrollable Content Area */}
         <div ref={mainContentRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-          <div key={activeTab} className="w-full max-w-4xl mx-auto space-y-5 apple-fade-in">
+          {/* Persistent Real-Time Voice Changer (mounted outside key={activeTab} so live voice & settings NEVER reset on tab switches!) */}
+          <div className={activeTab === 'voice' ? 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in' : 'hidden'}>
+            <VoiceChangerView lang={lang} onActiveChange={setIsVoiceLive} />
+          </div>
+
+          <div key={activeTab} className={activeTab === 'voice' ? 'hidden' : 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in'}>
 
         {/* Cancellable Shutdown Alert Banner */}
         {shutdownCountdown > 0 && (
@@ -3055,11 +3060,6 @@ export default function App() {
             reportText={reportText}
           />
         )}
-
-        {/* TAB: Real-Time DSP Voice Changer (kept mounted so live voice keeps running across tab switches) */}
-        <div className={activeTab === 'voice' ? '' : 'hidden'}>
-          <VoiceChangerView lang={lang} onActiveChange={setIsVoiceLive} />
-        </div>
 
         {/* TAB 5: Desktop Companion (Health, Wellness & Bedtime Guard) */}
         {activeTab === 'companion' && (

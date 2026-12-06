@@ -15,8 +15,37 @@ import {
   Trash2,
   Sparkles,
   Music,
+  ExternalLink,
+  CheckCircle2,
 } from 'lucide-react';
 import { WailsBridge, type SoundboardClip } from '../services/wailsBridge';
+
+const VOICE_STORAGE_KEY = 'lol_helper_voice_settings_v1';
+
+interface SavedVoiceSettings {
+  selectedId: VoicePresetId;
+  semitones: number;
+  formant: number;
+  highpassHz: number;
+  lowGain: number;
+  midGain: number;
+  highGain: number;
+  reverbPct: number;
+  volume: number;
+  monitorOn: boolean;
+  selectedInput: string;
+  selectedOutput: string;
+}
+
+function loadSavedVoiceSettings(): Partial<SavedVoiceSettings> {
+  try {
+    const raw = localStorage.getItem(VOICE_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
+}
 import {
   VoiceChangerEngine,
   VOICE_PRESETS,
@@ -36,18 +65,21 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const engineRef = useRef<VoiceChangerEngine | null>(null);
   const recorderStopRef = useRef<(() => Promise<boolean>) | null>(null);
 
-  const [selectedId, setSelectedId] = useState<VoicePresetId>('female');
-  const [semitones, setSemitones] = useState<number>(6.5);
-  const [formant, setFormant] = useState<number>(3.6);
-  const [highpassHz, setHighpassHz] = useState<number>(135);
-  const [lowGain, setLowGain] = useState<number>(-3);
-  const [midGain, setMidGain] = useState<number>(1);
-  const [highGain, setHighGain] = useState<number>(2);
-  const [reverbPct, setReverbPct] = useState<number>(12);
+  const savedRef = useRef<Partial<SavedVoiceSettings>>(loadSavedVoiceSettings());
+  const saved = savedRef.current;
+
+  const [selectedId, setSelectedId] = useState<VoicePresetId>(saved.selectedId || 'female');
+  const [semitones, setSemitones] = useState<number>(saved.semitones ?? 6.5);
+  const [formant, setFormant] = useState<number>(saved.formant ?? 3.6);
+  const [highpassHz, setHighpassHz] = useState<number>(saved.highpassHz ?? 135);
+  const [lowGain, setLowGain] = useState<number>(saved.lowGain ?? -3);
+  const [midGain, setMidGain] = useState<number>(saved.midGain ?? 1);
+  const [highGain, setHighGain] = useState<number>(saved.highGain ?? 2);
+  const [reverbPct, setReverbPct] = useState<number>(saved.reverbPct ?? 12);
   const [loopSample, setLoopSample] = useState<boolean>(true);
-  const [volume, setVolume] = useState<number>(95);
+  const [volume, setVolume] = useState<number>(saved.volume ?? 95);
   const [isLive, setIsLive] = useState(false);
-  const [monitorOn, setMonitorOn] = useState(true);
+  const [monitorOn, setMonitorOn] = useState(saved.monitorOn ?? true);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSec, setRecordSec] = useState(0);
   const [hasSample, setHasSample] = useState(false);
@@ -55,8 +87,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [vuLevel, setVuLevel] = useState(0);
   const [inputs, setInputs] = useState<AudioDeviceOption[]>([]);
   const [outputs, setOutputs] = useState<AudioDeviceOption[]>([]);
-  const [selectedInput, setSelectedInput] = useState('');
-  const [selectedOutput, setSelectedOutput] = useState('');
+  const [selectedInput, setSelectedInput] = useState(saved.selectedInput || '');
+  const [selectedOutput, setSelectedOutput] = useState(saved.selectedOutput || '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [clips, setClips] = useState<SoundboardClip[]>([]);
   const [playingClipName, setPlayingClipName] = useState<string | null>(null);
@@ -89,6 +121,29 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       onActiveChange?.(false);
     };
   }, []);
+
+  // Persist voice settings to localStorage so restarting the app keeps your exact tuning & devices
+  useEffect(() => {
+    try {
+      const payload: SavedVoiceSettings = {
+        selectedId,
+        semitones,
+        formant,
+        highpassHz,
+        lowGain,
+        midGain,
+        highGain,
+        reverbPct,
+        volume,
+        monitorOn,
+        selectedInput,
+        selectedOutput,
+      };
+      localStorage.setItem(VOICE_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedId, semitones, formant, highpassHz, lowGain, midGain, highGain, reverbPct, volume, monitorOn, selectedInput, selectedOutput]);
 
   // Live VU meter animation loop when live or playing sample
   useEffect(() => {
@@ -319,6 +374,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   };
 
   const activePreset = VOICE_PRESETS.find((p) => p.id === selectedId) || VOICE_PRESETS[1];
+  const vbCableDevice = outputs.find((d) => /cable input|vb-audio/i.test(d.label));
 
   return (
     <div className="space-y-4">
@@ -861,6 +917,50 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               <span>{isEn ? 'Refresh' : '刷新设备'}</span>
             </button>
           </div>
+
+          {/* Smart VB-Cable Detection & 1-Click Setup Banner */}
+          {vbCableDevice ? (
+            <div className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {selectedOutput === vbCableDevice.deviceId
+                    ? isEn
+                      ? `Routed to ${vbCableDevice.label} — Select "CABLE Output" as your mic in game voice!`
+                      : `已连接 ${vbCableDevice.label} — 在游戏语音输入选择「CABLE Output」队友即可听到！`
+                    : isEn
+                    ? `VB-Cable detected (${vbCableDevice.label})`
+                    : `已检测到 VB-Cable 虚拟声卡（${vbCableDevice.label}）`}
+                </span>
+              </div>
+              {selectedOutput !== vbCableDevice.deviceId && (
+                <button
+                  onClick={async () => {
+                    setSelectedOutput(vbCableDevice.deviceId);
+                    await getEngine().setOutputDevice(vbCableDevice.deviceId);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-emerald-500 hover:brightness-110 text-slate-950 font-semibold text-[11px] cursor-pointer transition-all"
+                >
+                  {isEn ? 'Use VB-Cable' : '一键切换为虚拟声卡'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="text-amber-200 leading-snug">
+                {isEn
+                  ? 'VB-Cable virtual audio driver not detected. Install free VB-Cable so teammates in League/KOOK/YY can hear your transformed voice.'
+                  : '未检测到 VB-Cable 虚拟声卡（目前仅自己能听，游戏内队友听不到）。因驱动授权与防杀软误报需手动安装，装完点右侧刷新即可：'}
+              </div>
+              <button
+                onClick={() => WailsBridge.openBrowser('https://vb-audio.com/Cable/')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-400 hover:brightness-110 text-slate-950 font-semibold text-[11px] shrink-0 cursor-pointer transition-all"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>{isEn ? 'Download VB-Cable (Free)' : '前往官网下载免费 VB-Cable'}</span>
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-[10px] text-slate-400">{isEn ? 'Input Microphone' : '输入麦克风'}</label>
