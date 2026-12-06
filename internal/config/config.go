@@ -321,7 +321,7 @@ func Load() error {
 		return nil
 	}
 
-	var loaded Config
+	loaded := defaultConfig
 	if err := json.Unmarshal(data, &loaded); err != nil {
 		return err
 	}

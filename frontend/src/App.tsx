@@ -2017,7 +2017,11 @@ export default function App() {
                           },
                         })
                       }
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-[var(--theme-border)] text-[11px] text-slate-300 cursor-pointer"
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                        (config.aramBench?.autoSwap ?? true)
+                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300'
+                      }`}
                     >
                       {(config.aramBench?.autoSwap ?? true)
                         ? (lang === 'en' ? 'Auto-Swap' : '自动秒换')
