@@ -815,7 +815,7 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		platform = &db.VideoPlatform{
 			Key:          "douyin",
 			Name:         "抖音推荐流",
-			URL:          "https://www.douyin.com/recommend",
+			URL:          "https://www.douyin.com/?recommend=1",
 			WindowWidth:  1080,
 			WindowHeight: 820,
 			ProfileDir:   "douyin_profile",

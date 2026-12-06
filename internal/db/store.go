@@ -148,7 +148,7 @@ func (s *Store) migrate() error {
 		{
 			Key:          "douyin",
 			Name:         "抖音推荐流",
-			URL:          "https://www.douyin.com/recommend",
+			URL:          "https://www.douyin.com/?recommend=1",
 			WindowWidth:  1080,
 			WindowHeight: 820,
 			ProfileDir:   "douyin_profile",
@@ -175,7 +175,7 @@ func (s *Store) migrate() error {
 		{
 			Key:          "custom",
 			Name:         "自定义视频站",
-			URL:          "https://www.douyin.com/recommend",
+			URL:          "https://www.douyin.com/?recommend=1",
 			WindowWidth:  1080,
 			WindowHeight: 820,
 			ProfileDir:   "custom_profile",
@@ -190,11 +190,11 @@ func (s *Store) migrate() error {
 		`, seed.Key, seed.Name, seed.URL, seed.WindowWidth, seed.WindowHeight, seed.ProfileDir, boolToInt(seed.IsActive))
 	}
 
-	// 平滑迁移旧版抖音地址（?recommend=1 会跳精选页 -> /recommend 直达推荐视频流）
+	// 修正此前误迁移为 /recommend 的抖音地址回官方推荐参数 ?recommend=1
 	_, _ = s.db.Exec(`
 		UPDATE video_platforms
-		SET url = 'https://www.douyin.com/recommend', updated_at = CURRENT_TIMESTAMP
-		WHERE url = 'https://www.douyin.com/?recommend=1'
+		SET url = 'https://www.douyin.com/?recommend=1', updated_at = CURRENT_TIMESTAMP
+		WHERE url = 'https://www.douyin.com/recommend'
 	`)
 
 	return nil
