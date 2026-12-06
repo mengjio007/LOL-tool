@@ -1840,6 +1840,13 @@ var DefaultAramChampions = []ChampionOption{
 	{ID: 96, Name: "克格莫 (Kog'Maw)"},
 	{ID: 517, Name: "塞拉斯 (Sylas)"},
 	{ID: 266, Name: "亚托克斯 (Aatrox)"},
+	{ID: 57, Name: "扭曲树精 (Maokai)"},
+	{ID: 17, Name: "迅捷斥候 (Teemo)"},
+	{ID: 236, Name: "圣枪游侠 (Lucian)"},
+	{ID: 54, Name: "熔岩巨兽 (Malphite)"},
+	{ID: 7, Name: "诡术妖姬 (Leblanc)"},
+	{ID: 105, Name: "潮汐海灵 (Fizz)"},
+	{ID: 4, Name: "卡牌大师 (TwistedFate)"},
 }
 
 type rawChampionSummary struct {

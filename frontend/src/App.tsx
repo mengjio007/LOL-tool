@@ -228,7 +228,18 @@ export default function App() {
   const [playerNotes, setPlayerNotes] = useState<PlayerNote[]>([]);
   const [editingNote, setEditingNote] = useState<{ puuid: string; summonerName: string; tag: string; note: string } | null>(null);
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null);
-  const [championOptions, setChampionOptions] = useState<ChampionOption[]>([]);
+  const [championOptions, setChampionOptions] = useState<ChampionOption[]>(() => {
+    try {
+      const raw = localStorage.getItem('lol_helper_champ_cache_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
   const [aramSearch, setAramSearch] = useState('');
   const [dragAramIdx, setDragAramIdx] = useState<number | null>(null);
   const [dragOverAramIdx, setDragOverAramIdx] = useState<number | null>(null);
@@ -866,7 +877,21 @@ export default function App() {
     WailsBridge.getTodayStats().then((st) => {
       if (st) setTodayStats(st);
     });
-    WailsBridge.getChampionOptions().then(setChampionOptions);
+    const mergeChampionOptions = (opts: ChampionOption[]) => {
+      if (!opts || opts.length === 0) return;
+      setChampionOptions((prev) => {
+        // Keep the richer list (full LCU 170+ list beats offline ~30 curated fallback)
+        if (opts.length < prev.length) return prev;
+        try {
+          localStorage.setItem('lol_helper_champ_cache_v1', JSON.stringify(opts));
+        } catch {
+          // ignore
+        }
+        return opts;
+      });
+    };
+
+    WailsBridge.getChampionOptions().then(mergeChampionOptions);
     WailsBridge.getFriends().then(setFriends);
     WailsBridge.getMatchAnalysis().then((res) => {
       if (res && res.hasData) {
@@ -877,12 +902,12 @@ export default function App() {
     // 2. Listeners
     const unsubStatus = WailsBridge.onStatusChange((newStatus) => {
       setStatus(newStatus);
+      if (newStatus.connected) {
+        WailsBridge.getChampionOptions().then(mergeChampionOptions);
+      }
       if (newStatus.connected && (newStatus.phase === 'Lobby' || newStatus.phase === 'EndOfGame' || newStatus.phase === 'None')) {
         WailsBridge.getTodayStats().then((st) => {
           if (st) setTodayStats(st);
-        });
-        WailsBridge.getChampionOptions().then((opts) => {
-          if (opts.length > 0) setChampionOptions(opts);
         });
         WailsBridge.getFriends().then(setFriends);
       }
