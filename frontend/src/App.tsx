@@ -1166,10 +1166,12 @@ export default function App() {
             </button>
 
             {showWorkspaceMenu && (
-              <div className="non-draggable absolute left-3 right-3 top-full mt-1 rounded-xl bg-[var(--theme-dropdown-bg)] p-1.5 shadow-2xl z-50 border border-[var(--theme-border)] space-y-0.5 apple-fade-in">
-                <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 flex items-center justify-between">
-                  <span>{lang === 'en' ? 'Switch Workspace' : '切换游戏空间'}</span>
-                  <span className="text-[9px] text-[var(--theme-primary)]">{runningGames.length} LIVE</span>
+              <div className="non-draggable absolute left-3 right-3 top-full mt-1.5 rounded-xl bg-[var(--theme-dropdown-bg)]/95 backdrop-blur-xl p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.45)] z-50 border border-[var(--theme-border-highlight)] space-y-0.5 apple-fade-in">
+                <div className="px-2.5 py-1 text-[10px] font-medium text-slate-400 flex items-center justify-between">
+                  <span>{lang === 'en' ? 'Workspaces' : '游戏工作空间'}</span>
+                  {runningGames.length > 0 && (
+                    <span className="text-[10px] font-mono text-emerald-400">{runningGames.length} live</span>
+                  )}
                 </div>
                 {visibleWorkspaces.map((ws) => {
                   const WsIcon = ws.icon;
@@ -1180,17 +1182,21 @@ export default function App() {
                       onClick={() => handleSelectWorkspace(ws.id)}
                       className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                         selected
-                          ? 'bg-[var(--theme-primary)]/18 text-white'
-                          : 'hover:bg-white/[0.06] text-slate-300'
+                          ? 'bg-white/[0.1] text-white'
+                          : 'hover:bg-white/[0.05] text-slate-300'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <WsIcon className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                        <WsIcon className={`w-3.5 h-3.5 shrink-0 ${selected ? 'text-[var(--theme-primary)]' : 'opacity-75'}`} />
                         <span className="text-xs font-medium truncate">{ws.name}</span>
                       </span>
                       <span className="flex items-center gap-1.5 shrink-0">
-                        {ws.running && <span className="w-2 h-2 rounded-full bg-[#30d158] animate-pulse" />}
-                        <span className="text-[9px] font-mono text-slate-400">{ws.shortTag}</span>
+                        {ws.running && <span className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />}
+                        {selected ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" />
+                        ) : (
+                          <span className="text-[10px] font-mono text-slate-500">{ws.shortTag}</span>
+                        )}
                       </span>
                     </button>
                   );
@@ -1453,9 +1459,15 @@ export default function App() {
         {/* Minimal Draggable Titlebar */}
         <header className="draggable shrink-0 h-11 px-5 border-b border-[var(--theme-border)] flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <h1 className="text-[14px] font-semibold tracking-tight text-white truncate">
-              {activeTabTitle}
-            </h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[12px] text-slate-500 font-medium truncate hidden sm:inline">
+                {currentWorkspaceMeta.name}
+              </span>
+              <span className="text-slate-600 text-xs hidden sm:inline">/</span>
+              <h1 className="text-[14px] font-semibold tracking-[-0.015em] text-white truncate">
+                {activeTabTitle}
+              </h1>
+            </div>
 
             {status.connected && status.phase === 'Lobby' && (status.lobbyMembers ?? 0) > 0 && (
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/[0.06] border border-[var(--theme-border)] text-slate-300">

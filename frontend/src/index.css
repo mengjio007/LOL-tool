@@ -223,30 +223,30 @@
   }
 
   /* ========================================================
-     Theme 8: ⚙️ 钛空灰 (Titanium Gray - 介于黑白之间的中性灰色调)
-     灵感源自 GitHub Dark Dimmed & macOS 空间冷灰，柔和不刺眼，久看不累
+     Theme 8: ⚙️ 钛空灰 (Titanium Studio - Linear / Raycast 级微对比深灰阶梯)
+     侧边栏最深 (#111318) -> 画布 (#16181d) -> 卡片 (#1d2027) -> 悬停 (#232731)
      ======================================================== */
   [data-theme="titanium"] {
-    --theme-bg: #1c1f24;
-    --theme-header-bg: #16191e;
-    --theme-nav-bg: #16191e;
-    --theme-tab-pill-bg: #12151a;
-    --theme-card-bg: #242830;
-    --theme-card-hover: #2b303a;
-    --theme-dropdown-bg: #22262e;
-    --theme-text: #e6edf3;
+    --theme-bg: #16181d;
+    --theme-header-bg: #111318;
+    --theme-nav-bg: #111318;
+    --theme-tab-pill-bg: #0e1014;
+    --theme-card-bg: #1d2027;
+    --theme-card-hover: #232731;
+    --theme-dropdown-bg: #1c1f26;
+    --theme-text: #f3f5f8;
 
-    /* Apple Sequoia Matte Titanium + System Blue Accent */
-    --theme-primary: #0a84ff;
-    --theme-primary-hover: #409cff;
-    --theme-secondary: #64d2ff;
-    --theme-border: rgba(255, 255, 255, 0.08);
-    --theme-border-highlight: rgba(10, 132, 255, 0.45);
-    --theme-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+    /* Refined Studio Blue Accent */
+    --theme-primary: #3b82f6;
+    --theme-primary-hover: #60a5fa;
+    --theme-secondary: #38bdf8;
+    --theme-border: rgba(255, 255, 255, 0.075);
+    --theme-border-highlight: rgba(255, 255, 255, 0.16);
+    --theme-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
 
-    --theme-tab-active-bg: #0a84ff;
+    --theme-tab-active-bg: rgba(255, 255, 255, 0.09);
     --theme-tab-active-text: #ffffff;
-    --theme-tab-active-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
+    --theme-tab-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.25);
 
     --orb-color-1: transparent;
     --orb-color-2: transparent;
@@ -369,13 +369,39 @@
 }
 
 .apple-sidebar-item {
-  transition: background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+  position: relative;
+  transition: background-color 0.15s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease, transform 0.15s ease;
 }
 
 .apple-sidebar-item-active {
   background: var(--theme-tab-active-bg);
   color: var(--theme-tab-active-text);
   box-shadow: var(--theme-tab-active-shadow);
+}
+
+[data-theme="titanium"] .apple-sidebar-item-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--theme-primary);
+}
+
+.apple-card {
+  background: var(--theme-card-bg);
+  border: 1px solid var(--theme-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), var(--theme-inner-glow);
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.apple-card-interactive:hover {
+  background: var(--theme-card-hover);
+  border-color: var(--theme-border-highlight);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24), var(--theme-inner-glow);
 }
 
 .apple-group {
@@ -429,14 +455,31 @@
 }
 
 .surface-inset {
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.22);
   border: 1px solid var(--theme-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+[data-theme="azure"] .apple-card,
+[data-theme="iris"] .apple-card,
+[data-theme="slate-white"] .apple-card {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 18px -6px rgba(15, 23, 42, 0.06) !important;
+}
+
+[data-theme="azure"] .apple-card-interactive:hover,
+[data-theme="iris"] .apple-card-interactive:hover,
+[data-theme="slate-white"] .apple-card-interactive:hover {
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.1) !important;
 }
 
 [data-theme="azure"] .surface-inset,
 [data-theme="iris"] .surface-inset,
 [data-theme="slate-white"] .surface-inset {
-  background: rgba(15, 23, 42, 0.04);
+  background: #f8fafc;
+  box-shadow: none;
 }
 
 .glass-pill {

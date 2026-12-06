@@ -53,7 +53,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
     name: string;
     subtitle: string;
     icon: React.ComponentType<{ className?: string }>;
-    accent: string;
+    iconTone: string;
     statusText: string;
     running: boolean;
   }> = [
@@ -64,7 +64,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         ? 'Auto flow, match analysis, LCU chat, death video'
         : '智能自动流 · 对局战绩分析 · 好友聊天 · 死亡摸鱼',
       icon: Swords,
-      accent: 'from-amber-500/20 to-yellow-500/5 border-amber-500/30',
+      iconTone: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
       statusText: lolStatus.connected
         ? `${lolStatus.summoner?.displayName || 'LCU'} · ${lolStatus.phase}`
         : isEn
@@ -79,7 +79,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         ? 'Official API stats, INI sensitivity & video presets'
         : '官方 API 战绩分析 · 灵敏度/画质配置文件备份还原',
       icon: Radio,
-      accent: 'from-orange-500/20 to-amber-500/5 border-orange-500/30',
+      iconTone: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
       statusText: isRunning('pubg')
         ? isEn
           ? 'TslGame.exe Running'
@@ -96,7 +96,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         ? 'Live GSI telemetry, death video bridge, pro crosshairs'
         : '官方 GSI 实时战况 · 阵亡联动摸鱼 · 职业哥准星库',
       icon: Crosshair,
-      accent: 'from-sky-500/20 to-blue-500/5 border-sky-500/30',
+      iconTone: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
       statusText: cs2State.connected
         ? `${cs2State.mapName || 'GSI'} · CT ${cs2State.scoreCT}:${cs2State.scoreT} T`
         : isRunning('cs2')
@@ -115,7 +115,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         ? 'Career rank lookup & hero counter quick sheet'
         : '战网公开生涯段位查询 · 英雄定位与克制速查表',
       icon: Shield,
-      accent: 'from-cyan-500/20 to-indigo-500/5 border-cyan-500/30',
+      iconTone: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
       statusText: isRunning('ow2')
         ? isEn
           ? 'Overwatch.exe Running'
@@ -132,7 +132,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         ? 'Mod ledger & toggle, ZIP save snapshots, play notes'
         : '多游戏 Mod 账本与一键启停 · 存档快照回档 · 攻略笔记',
       icon: Package,
-      accent: 'from-violet-500/20 to-fuchsia-500/5 border-violet-500/30',
+      iconTone: 'text-violet-400 bg-violet-500/10 border-violet-500/20',
       statusText: isRunning('singleplayer')
         ? runningGames.find((g) => g.moduleId === 'singleplayer')?.displayName || '运行中'
         : isEn
@@ -225,7 +225,7 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
         )}
       </div>
 
-      {/* Workspace Cards Grid */}
+      {/* Workspace Cards Grid (Linear/Apple Matte Surface - No Rainbow Gradients) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {cards.map((card) => {
           const Icon = card.icon;
@@ -233,53 +233,54 @@ export const HubOverviewView: React.FC<HubOverviewViewProps> = ({
           return (
             <div
               key={card.id}
-              className={`rounded-2xl p-4 bg-gradient-to-br ${card.accent} border transition-all flex flex-col justify-between gap-3 ${
-                enabled ? 'opacity-100' : 'opacity-50'
+              className={`apple-card apple-card-interactive p-4 flex flex-col justify-between gap-3.5 ${
+                enabled ? 'opacity-100' : 'opacity-45'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-black/30 border border-white/10 flex items-center justify-center shrink-0">
-                    <Icon className="w-5 h-5 text-white" />
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${card.iconTone}`}>
+                    <Icon className="w-[18px] h-[18px]" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-white truncate">{card.name}</h3>
+                      <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-white truncate">{card.name}</h3>
                       {card.running && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 shrink-0">
-                          {isEn ? 'LIVE' : '运行中'}
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-emerald-500/12 text-emerald-400 border border-emerald-500/25 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          {isEn ? 'Live' : '运行中'}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-300/80 mt-0.5 line-clamp-2">{card.subtitle}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">{card.subtitle}</p>
                   </div>
                 </div>
-                <label className="text-[10px] text-slate-300 flex items-center gap-1 shrink-0 cursor-pointer">
+                <label className="text-[10px] text-slate-400 hover:text-slate-200 flex items-center gap-1.5 shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={enabled}
                     onChange={() => toggleModuleEnabled(card.id)}
-                    className="accent-[var(--theme-primary)] cursor-pointer"
+                    className="accent-[var(--theme-primary)] cursor-pointer rounded"
                   />
                   <span>{isEn ? 'Show' : '显示'}</span>
                 </label>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                <span className="text-[11px] text-slate-300/90 flex items-center gap-1.5 truncate">
+              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--theme-border)]">
+                <span className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      card.running ? 'bg-emerald-400' : 'bg-slate-500'
+                      card.running ? 'bg-emerald-400' : 'bg-slate-600'
                     }`}
                   />
                   <span className="truncate">{card.statusText}</span>
                 </span>
                 <button
                   onClick={() => onSelectWorkspace(card.id)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-[var(--theme-border)] text-slate-200 hover:text-white text-[11px] font-medium transition-colors cursor-pointer shrink-0"
                 >
-                  <span>{isEn ? 'Open' : '进入空间'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Open' : '进入'}</span>
+                  <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
