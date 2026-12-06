@@ -263,7 +263,7 @@
   }
 
   [data-font-scale="compact"] {
-    --app-font-scale: 0.92;
+    --app-font-scale: 0.94;
   }
 
   [data-font-scale="standard"] {
@@ -271,28 +271,28 @@
   }
 
   [data-font-scale="large"] {
-    --app-font-scale: 1.18;
+    --app-font-scale: 1.08;
   }
 
   [data-font-scale="extra-large"] {
-    --app-font-scale: 1.35;
+    --app-font-scale: 1.16;
   }
 
-  /* 智能动态全局自适应缩放（兼顾视口宽高的全局等比放大） */
+  /* 智能动态全局自适应缩放（克制等比放大，确保大字号下侧边栏与弹窗不溢出） */
   [data-font-scale="auto"] {
     --app-font-scale: clamp(
-      0.95,
-      calc(0.94 + (100vw - 1000px) * 0.00035 + (100vh - 680px) * 0.0003),
-      1.42
+      0.96,
+      calc(0.98 + (100vw - 1100px) * 0.00018 + (100vh - 700px) * 0.00016),
+      1.15
     );
   }
 
-  /* 最大化时额外强化整体放大 */
+  /* 最大化时适度放大，保持 Apple 级舒适留白 */
   [data-maximized="true"][data-font-scale="auto"] {
     --app-font-scale: clamp(
-      1.24,
-      calc(1.14 + (100vw - 1200px) * 0.0003 + (100vh - 720px) * 0.0003),
-      1.45
+      1.04,
+      calc(1.04 + (100vw - 1280px) * 0.00018 + (100vh - 740px) * 0.00016),
+      1.18
     );
   }
 
@@ -557,11 +557,26 @@
   color: #0f172a !important;
 }
 
-/* 标题与主要文本在亮色模式下转为深石板蓝 */
+/* 标题与主要文本在亮色模式下转为深石板蓝（保留彩色实心按钮内的纯白文字） */
 [data-theme="azure"] .text-white,
 [data-theme="iris"] .text-white,
 [data-theme="slate-white"] .text-white {
   color: #0f172a !important;
+}
+
+[data-theme="azure"] button[class*="bg-[var(--theme-primary)]"].text-white,
+[data-theme="azure"] button[class*="bg-[var(--theme-primary)]"] .text-white,
+[data-theme="azure"] .apple-sidebar-item-active,
+[data-theme="azure"] .apple-sidebar-item-active .text-white,
+[data-theme="iris"] button[class*="bg-[var(--theme-primary)]"].text-white,
+[data-theme="iris"] button[class*="bg-[var(--theme-primary)]"] .text-white,
+[data-theme="iris"] .apple-sidebar-item-active,
+[data-theme="iris"] .apple-sidebar-item-active .text-white,
+[data-theme="slate-white"] button[class*="bg-[var(--theme-primary)]"].text-white,
+[data-theme="slate-white"] button[class*="bg-[var(--theme-primary)]"] .text-white,
+[data-theme="slate-white"] .apple-sidebar-item-active,
+[data-theme="slate-white"] .apple-sidebar-item-active .text-white {
+  color: #ffffff !important;
 }
 
 [data-theme="azure"] .text-slate-100,
@@ -623,17 +638,29 @@
 [data-theme="azure"] .bg-white\/10,
 [data-theme="azure"] .bg-white\/\[0\.02\],
 [data-theme="azure"] .bg-white\/\[0\.03\],
+[data-theme="azure"] .bg-white\/\[0\.04\],
 [data-theme="azure"] .bg-white\/\[0\.05\],
+[data-theme="azure"] .bg-white\/\[0\.06\],
+[data-theme="azure"] .bg-white\/\[0\.07\],
+[data-theme="azure"] .bg-white\/\[0\.08\],
 [data-theme="iris"] .bg-white\/5,
 [data-theme="iris"] .bg-white\/10,
 [data-theme="iris"] .bg-white\/\[0\.02\],
 [data-theme="iris"] .bg-white\/\[0\.03\],
+[data-theme="iris"] .bg-white\/\[0\.04\],
 [data-theme="iris"] .bg-white\/\[0\.05\],
+[data-theme="iris"] .bg-white\/\[0\.06\],
+[data-theme="iris"] .bg-white\/\[0\.07\],
+[data-theme="iris"] .bg-white\/\[0\.08\],
 [data-theme="slate-white"] .bg-white\/5,
 [data-theme="slate-white"] .bg-white\/10,
 [data-theme="slate-white"] .bg-white\/\[0\.02\],
 [data-theme="slate-white"] .bg-white\/\[0\.03\],
-[data-theme="slate-white"] .bg-white\/\[0\.05\] {
+[data-theme="slate-white"] .bg-white\/\[0\.04\],
+[data-theme="slate-white"] .bg-white\/\[0\.05\],
+[data-theme="slate-white"] .bg-white\/\[0\.06\],
+[data-theme="slate-white"] .bg-white\/\[0\.07\],
+[data-theme="slate-white"] .bg-white\/\[0\.08\] {
   background-color: #f1f5f9 !important;
   border-color: #e2e8f0 !important;
 }
@@ -720,16 +747,32 @@
 }
 
 [data-theme="azure"] input,
+[data-theme="azure"] textarea,
+[data-theme="azure"] select,
 [data-theme="iris"] input,
-[data-theme="slate-white"] input {
+[data-theme="iris"] textarea,
+[data-theme="iris"] select,
+[data-theme="slate-white"] input,
+[data-theme="slate-white"] textarea,
+[data-theme="slate-white"] select {
   background-color: #f8fafc !important;
   color: #0f172a !important;
   border-color: #cbd5e1 !important;
 }
 
+[data-theme="slate-white"] option,
+[data-theme="azure"] option,
+[data-theme="iris"] option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
 [data-theme="azure"] input::placeholder,
+[data-theme="azure"] textarea::placeholder,
 [data-theme="iris"] input::placeholder,
-[data-theme="slate-white"] input::placeholder {
+[data-theme="iris"] textarea::placeholder,
+[data-theme="slate-white"] input::placeholder,
+[data-theme="slate-white"] textarea::placeholder {
   color: #94a3b8 !important;
 }
 

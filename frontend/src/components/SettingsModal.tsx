@@ -625,175 +625,79 @@ export function SettingsModal({
           {/* TAB: Appearance & Typography */}
           {activeTab === 'appearance' && (
             <div className="space-y-4 text-xs">
-              {/* Theme Selector Section */}
+              {/* Theme Selector Section (3 Curated Apple-inspired Palettes) */}
               <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3">
                 <div className="text-[11px] font-bold text-slate-200 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Palette className="w-3.5 h-3.5 text-blue-400" />
-                    <span>视觉色彩主题 (点击实时热切换):</span>
+                    <span>精选视觉主题 (点击实时热切换)</span>
                   </span>
-                  <span className="text-[10px] text-blue-400 font-mono font-bold">已新增 3 款现代纯白主题</span>
+                  <span className="text-[10px] text-slate-400 font-mono">精简 3 套高质感配色</span>
                 </div>
 
-                {/* Section 1: Modern White Themes */}
-                <div className="space-y-1.5">
-                  <div className="text-[10px] font-bold text-blue-400 flex items-center gap-1">
-                    <span>☀️ 现代纯白主体风格 (清爽通透 · 高质感)</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'azure' })}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'azure'
-                          ? 'bg-blue-500/15 border-blue-400 shadow-[0_0_14px_rgba(37,99,235,0.35)] ring-1 ring-blue-400/30'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-blue-400 text-xs flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb] shadow-sm ring-1 ring-white" />
-                          <span>晴空蓝白 (图1推荐)</span>
-                        </span>
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/20 text-blue-300 font-bold">主白</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-1 leading-snug">纯白主体与明澈湛蓝，清新通透高对比度</div>
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'iris' })}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'iris'
-                          ? 'bg-indigo-500/15 border-indigo-400 shadow-[0_0_14px_rgba(99,102,241,0.35)] ring-1 ring-indigo-400/30'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-indigo-400 text-xs flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#6366f1] shadow-sm ring-1 ring-white" />
-                          <span>蓝紫白 (极简灵动)</span>
-                        </span>
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-bold">主白</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-1 leading-snug">纯白主体配双城星穹蓝紫，现代时尚感</div>
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'slate-white' })}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'slate-white'
-                          ? 'bg-slate-500/15 border-slate-400 shadow-[0_0_14px_rgba(100,116,139,0.35)] ring-1 ring-slate-400/30'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#1e293b] shadow-sm ring-1 ring-white" />
-                          <span>极简白灰 (图2看板)</span>
-                        </span>
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-slate-500/20 text-slate-300 font-bold">白灰</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-1 leading-snug">高级白灰双色看板架构，沉稳克制无干扰</div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Section 2: Mid-Tone Gray Theme (Between White & Black) */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="text-[10px] font-bold text-slate-300 flex items-center justify-between">
-                    <span className="flex items-center gap-1">
-                      <span>⚙️ 介于黑白之间的中性灰色调 (柔和平衡 · 舒缓护眼)</span>
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400">类似 GitHub Dimmed / 空间钛灰</span>
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     onClick={() => onUpdateConfig({ theme: 'titanium' })}
-                    className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      (config.theme || 'titanium') === 'titanium'
-                        ? 'bg-slate-700/30 border-slate-400 shadow-[0_0_14px_rgba(148,163,184,0.35)] ring-1 ring-slate-400/40'
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      (config.theme || 'titanium') === 'titanium' ||
+                      config.theme === 'aurora' ||
+                      config.theme === 'arcane' ||
+                      config.theme === 'crimson'
+                        ? 'bg-blue-500/15 border-blue-400 shadow-[0_0_14px_rgba(59,130,246,0.28)] ring-1 ring-blue-400/30'
+                        : 'bg-black/40 border-white/10 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-100 text-xs flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6] ring-1 ring-white/40" />
+                        <span>太空深灰</span>
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold">默认推荐</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+                      macOS / Linear 级哑光深灰阶梯，克制护眼，久看不累。
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => onUpdateConfig({ theme: 'slate-white' })}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      config.theme === 'slate-white' || config.theme === 'azure' || config.theme === 'iris'
+                        ? 'bg-slate-500/15 border-slate-400 shadow-[0_0_14px_rgba(100,116,139,0.28)] ring-1 ring-slate-400/30'
                         : 'bg-black/40 border-white/10 hover:border-white/20'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-200 text-xs flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#94a3b8] shadow-sm ring-1 ring-white/50" />
-                        <span>钛空中灰 (Titanium Mid-Gray)</span>
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#f8fafc] ring-1 ring-slate-400" />
+                        <span>极简白灰</span>
                       </span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-500/20 text-slate-300 font-bold border border-slate-500/30">
-                        中性中灰 · 50% 柔和
-                      </span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-500/20 text-slate-300 font-bold">日间浅色</span>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-1 leading-snug">
-                      纯白与纯黑的黄金平衡点，冷调钛金灰底座，既没有白色的刺眼，也没有纯黑的压抑沉闷，久看战绩极度护眼舒适。
+                    <div className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+                      纯净白灰卡片架构，白天办公与查战绩清爽通透。
                     </div>
                   </button>
-                </div>
 
-                {/* Section 3: Dark Esports Themes */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                    <span>🌙 经典暗黑电竞风格</span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'hextech' })}
-                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'hextech'
-                          ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_14px_rgba(200,155,60,0.4)]'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
+                  <button
+                    onClick={() => onUpdateConfig({ theme: 'hextech' })}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      config.theme === 'hextech'
+                        ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_14px_rgba(200,155,60,0.32)] ring-1 ring-amber-400/30'
+                        : 'bg-black/40 border-white/10 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
                       <span className="font-bold text-amber-300 text-xs flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#c89b3c] shadow-sm" />
-                        <span>官方黑金</span>
+                        <span>海克斯黑金</span>
                       </span>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">海克斯夜蓝与纯金</div>
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'aurora' })}
-                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'aurora'
-                          ? 'bg-sky-500/20 border-sky-400 shadow-[0_0_14px_rgba(56,189,248,0.4)]'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <span className="font-bold text-sky-300 text-xs flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8] shadow-sm" />
-                        <span>冷炭极光</span>
-                      </span>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">冷炭深灰与电竞冰蓝</div>
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'arcane' })}
-                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'arcane'
-                          ? 'bg-emerald-500/20 border-emerald-400 shadow-[0_0_14px_rgba(0,255,157,0.4)]'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <span className="font-bold text-emerald-300 text-xs flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#00ff9d] shadow-sm" />
-                        <span>双城赛博</span>
-                      </span>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">暗夜紫黑与荧光绿</div>
-                    </button>
-
-                    <button
-                      onClick={() => onUpdateConfig({ theme: 'crimson' })}
-                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        config.theme === 'crimson'
-                          ? 'bg-red-500/20 border-red-400 shadow-[0_0_14px_rgba(239,68,68,0.4)]'
-                          : 'bg-black/40 border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <span className="font-bold text-rose-300 text-xs flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444] shadow-sm" />
-                        <span>诺克萨斯</span>
-                      </span>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">曜石黑底与狂暴猩红</div>
-                    </button>
-                  </div>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">经典电竞</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+                      英雄联盟经典深海夜蓝配符文纯金高光。
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -826,11 +730,11 @@ export function SettingsModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1">
                   {[
-                    { id: 'auto', label: '自适应放大', badge: '推荐', desc: '随窗口拉大/最大化自动等比放大整体UI (100%~140%)，大屏充盈不留白' },
-                    { id: 'compact', label: '紧凑精致', badge: '92%', desc: '字阶缩小，信息密度高，适合小屏幕或多窗口并排' },
-                    { id: 'standard', label: '标准模式', badge: '100%', desc: '默认 1:1 比例，视觉层次清晰平衡' },
-                    { id: 'large', label: '舒适大字', badge: '118%', desc: '整体等比放大 18%，适合 2K/4K 大显示屏' },
-                    { id: 'extra-large', label: '超大视野', badge: '135%', desc: '整体等比放大 35%，大屏开阔极度清晰护眼' },
+                    { id: 'auto', label: '智能自适应', badge: '推荐', desc: '窗口模式 100% 精准对齐，大屏/最大化自动柔放至 108%~118%' },
+                    { id: 'compact', label: '紧凑精致', badge: '94%', desc: '信息密度更高，适合小窗口或双屏并排挂机' },
+                    { id: 'standard', label: '标准模式', badge: '100%', desc: '默认 1:1 比例，Apple 级清晰平衡排版' },
+                    { id: 'large', label: '舒适大字', badge: '108%', desc: '整体等比放大 8%，更清晰且绝不挤压弹窗布局' },
+                    { id: 'extra-large', label: '大屏高可读', badge: '116%', desc: '整体等比放大 16%，适合 2K/4K 高分屏舒适阅读' },
                   ].map((scale) => {
                     const isSelected = (config.fontScale || 'auto') === scale.id;
                     return (

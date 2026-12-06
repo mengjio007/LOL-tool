@@ -277,81 +277,47 @@ export default function App() {
 
   const THEMES = [
     {
-      id: 'azure' as const,
-      name: t.themeAzureName,
-      sub: 'Azure Light',
-      desc: lang === 'en' ? 'Clean white canvas with vivid blue contrast' : '纯白主体底色配明澈晴空蓝，清爽通透高对比度',
-      tag: lang === 'en' ? 'Light' : '纯白主体',
-      dots: ['#2563eb', '#38bdf8', '#ffffff'],
-    },
-    {
-      id: 'iris' as const,
-      name: t.themeIrisName,
-      sub: 'Iris Violet',
-      desc: lang === 'en' ? 'Minimalist white with iris violet accents' : '纯白雅致底配双城星穹蓝紫，现代极简灵动',
-      tag: lang === 'en' ? 'Violet' : '现代蓝紫',
-      dots: ['#6366f1', '#a855f7', '#ffffff'],
+      id: 'titanium' as const,
+      name: t.themeTitaniumName,
+      sub: 'Titanium Studio',
+      desc: lang === 'en' ? 'Refined matte mid-gray with crisp blue accent' : 'macOS / Linear 级哑光太空深灰，久看不累',
+      tag: lang === 'en' ? 'Default' : '默认推荐',
+      dots: ['#3b82f6', '#64748b', '#16181d'],
     },
     {
       id: 'slate-white' as const,
       name: t.themeSlateWhiteName,
       sub: 'Slate White',
-      desc: lang === 'en' ? 'Restrained slate & white dashboard surface' : '纯白主体与石板冷灰构架，沉静克制无干扰',
-      tag: lang === 'en' ? 'Minimal' : '白灰极简',
+      desc: lang === 'en' ? 'Clean daylight white & slate surface' : '纯净白灰卡片架构，日间清爽通透',
+      tag: lang === 'en' ? 'Light' : '日间浅色',
       dots: ['#1e293b', '#64748b', '#f8fafc'],
-    },
-    {
-      id: 'titanium' as const,
-      name: t.themeTitaniumName,
-      sub: 'Titanium Gray',
-      desc: lang === 'en' ? 'Balanced matte mid-gray with crisp sky accent' : '柔和护眼的哑光钛空中灰配冰蓝强调色，久看不累',
-      tag: lang === 'en' ? 'Default' : '默认护眼',
-      dots: ['#38bdf8', '#64748b', '#1e232a'],
     },
     {
       id: 'hextech' as const,
       name: t.themeHextechName,
       sub: 'Hextech Gold',
-      desc: lang === 'en' ? 'Classic Hextech navy & rune gold highlights' : '海克斯深蓝与符文纯金高光，官方典雅气质',
-      tag: lang === 'en' ? 'Classic' : '暗黑电竞',
+      desc: lang === 'en' ? 'Classic Hextech navy & rune gold highlights' : '海克斯深蓝与符文纯金高光，经典电竞气质',
+      tag: lang === 'en' ? 'Classic' : '经典黑金',
       dots: ['#c89b3c', '#0ac8b9', '#061022'],
-    },
-    {
-      id: 'aurora' as const,
-      name: t.themeAuroraName,
-      sub: 'Aurora Frost',
-      desc: lang === 'en' ? 'Deep charcoal surface with icy cyan accents' : '冷炭深灰与电竞极光湛蓝，纯粹护眼',
-      tag: lang === 'en' ? 'Dark' : '极简冷灰',
-      dots: ['#38bdf8', '#818cf8', '#0d1117'],
-    },
-    {
-      id: 'arcane' as const,
-      name: t.themeArcaneName,
-      sub: 'Arcane Zaun',
-      desc: lang === 'en' ? 'Midnight violet with neon emerald highlights' : '暗夜紫黑与炼金荧光翡翠绿撞色',
-      tag: lang === 'en' ? 'Neon' : '高能电竞',
-      dots: ['#00ff9d', '#c084fc', '#0d081a'],
-    },
-    {
-      id: 'crimson' as const,
-      name: t.themeCrimsonName,
-      sub: 'Noxus Crimson',
-      desc: lang === 'en' ? 'Obsidian dark canvas with fierce crimson' : '暗曜黑石与战神猩红',
-      tag: lang === 'en' ? 'Crimson' : '狂暴战血',
-      dots: ['#ef4444', '#fbbf24', '#15080b'],
     },
   ];
 
-  const currentTheme = THEMES.find((t) => t.id === (config.theme || 'titanium')) || THEMES[0];
+  const normalizeThemeId = (raw?: string): 'titanium' | 'slate-white' | 'hextech' => {
+    if (raw === 'slate-white' || raw === 'azure' || raw === 'iris') return 'slate-white';
+    if (raw === 'hextech') return 'hextech';
+    return 'titanium';
+  };
+
+  const resolvedThemeId = normalizeThemeId(config.theme);
+  const currentTheme = THEMES.find((t) => t.id === resolvedThemeId) || THEMES[0];
 
   // Sync active theme, font-scale, and window maximized state to html data attributes
   useEffect(() => {
-    const activeTheme = config.theme || 'titanium';
-    document.documentElement.setAttribute('data-theme', activeTheme);
+    document.documentElement.setAttribute('data-theme', resolvedThemeId);
     const activeFontScale = config.fontScale || 'auto';
     document.documentElement.setAttribute('data-font-scale', activeFontScale);
     document.documentElement.setAttribute('data-maximized', isMaximized ? 'true' : 'false');
-  }, [config.theme, config.fontScale, isMaximized]);
+  }, [resolvedThemeId, config.fontScale, isMaximized]);
 
   // Dynamic Proportional UI Zoom Engine (整体等比自适应放大引擎)
   useEffect(() => {
@@ -368,14 +334,13 @@ export default function App() {
       // 智能计算自适应放大系数 (窗口模式严格保持 1.0 标准无错位，最大化大屏适度放大 1.15 ~ 1.25)
       let targetScale = 1.0;
       if (isMaximized) {
-        // 最大化全屏：根据屏幕分辨率轻度等比微放，防止内容与弹窗超界溢出
-        const vwFactor = Math.max(0, (w - 1100) * 0.00022);
-        const vhFactor = Math.max(0, (h - 750) * 0.00020);
-        targetScale = Math.min(1.26, Math.max(1.12, 1.0 + vwFactor + vhFactor));
-      } else if (w >= 1600) {
-        targetScale = 1.12;
+        const vwFactor = Math.max(0, (w - 1200) * 0.00016);
+        const vhFactor = Math.max(0, (h - 760) * 0.00014);
+        targetScale = Math.min(1.16, Math.max(1.06, 1.0 + vwFactor + vhFactor));
+      } else if (w >= 1680) {
+        targetScale = 1.08;
       } else {
-        targetScale = 1.0; // 默认常规窗口模式下严格 1.0，保障顶栏与设置弹窗完整无错位
+        targetScale = 1.0;
       }
 
       document.documentElement.style.setProperty('--dynamic-auto-scale', targetScale.toFixed(3));
@@ -1163,8 +1128,8 @@ export default function App() {
   return (
     <div className="relative flex w-full h-full select-none bg-[var(--theme-bg)] text-[var(--theme-text,#e6edf3)] border border-[var(--theme-border)] rounded-2xl overflow-hidden shadow-2xl transition-colors duration-200">
       {/* Left macOS Sidebar */}
-      <aside className="w-[214px] shrink-0 apple-sidebar flex flex-col justify-between z-20">
-        <div className="flex flex-col min-h-0">
+      <aside className="w-[198px] shrink-0 apple-sidebar flex flex-col justify-between z-20 min-h-0">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* Draggable Workspace Switcher Header (Plan B: Workspace Dropdown) */}
           <div className="draggable px-3 pt-3.5 pb-2.5 relative" ref={workspaceMenuRef}>
             <button
@@ -2045,25 +2010,42 @@ export default function App() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                      onClick={() =>
-                        updateConfig({
-                          aramBench: {
-                            ...(config.aramBench || defaultAramBenchConfig),
-                            autoSwap: !(config.aramBench?.autoSwap ?? true),
-                          },
-                        })
-                      }
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
-                        (config.aramBench?.autoSwap ?? true)
-                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
-                          : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/35 text-amber-300'
-                      }`}
-                    >
-                      {(config.aramBench?.autoSwap ?? true)
-                        ? (lang === 'en' ? 'Auto-Swap' : '自动秒换')
-                        : (lang === 'en' ? 'Alert Only' : '仅提示')}
-                    </button>
+                    <div className="apple-segmented inline-flex items-center text-[11px]">
+                      <button
+                        onClick={() =>
+                          updateConfig({
+                            aramBench: {
+                              ...(config.aramBench || defaultAramBenchConfig),
+                              autoSwap: true,
+                            },
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-all ${
+                          (config.aramBench?.autoSwap ?? true)
+                            ? 'bg-emerald-500 text-slate-950 font-semibold shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {lang === 'en' ? 'Auto-Swap' : '自动秒换'}
+                      </button>
+                      <button
+                        onClick={() =>
+                          updateConfig({
+                            aramBench: {
+                              ...(config.aramBench || defaultAramBenchConfig),
+                              autoSwap: false,
+                            },
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-all ${
+                          !(config.aramBench?.autoSwap ?? true)
+                            ? 'bg-amber-400 text-slate-950 font-semibold shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {lang === 'en' ? 'Alert Only' : '仅提示'}
+                      </button>
+                    </div>
                     <button
                       onClick={() =>
                         updateConfig({

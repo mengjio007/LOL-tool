@@ -107,6 +107,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     lastError: '',
   });
   const [isTestingTone, setIsTestingTone] = useState(false);
+  const [showProRack, setShowProRack] = useState(false);
 
   const getEngine = () => {
     if (!engineRef.current) {
@@ -756,8 +757,27 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         </div>
       </section>
 
-      {/* 5. Fine-Tuning Sliders & Device Routing */}
+      {/* 5. Fine-Tuning Sliders (Collapsible Pro Studio Rack) & Device Routing */}
       <div className="apple-group">
+        <button
+          onClick={() => setShowProRack((v) => !v)}
+          className="w-full apple-group-row flex items-center justify-between text-left hover:bg-white/[0.02] cursor-pointer transition-colors"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-white">
+              {isEn ? 'Pro Studio Rack (Pitch / Formant / Low-Cut / Reverb / 3-Band EQ)' : '专业调音台（音调 / 共振峰 / 低切 / 混响 / 三段 EQ）'}
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              {semitones > 0 ? `+${semitones.toFixed(1)}` : semitones.toFixed(1)}st · {formant > 0 ? `+${formant.toFixed(1)}` : formant.toFixed(1)}st
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            {showProRack ? (isEn ? 'Collapse ▲' : '收起 ▲') : isEn ? 'Expand ▼' : '展开微调 ▼'}
+          </span>
+        </button>
+
+        {showProRack && (
+        <>
         {/* Pitch Semitones Slider */}
         <div className="apple-group-row space-y-2">
           <div className="flex items-center justify-between text-xs">
@@ -940,6 +960,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             </div>
           </div>
         </div>
+        </>
+        )}
 
         {/* Volume Slider */}
         <div className="apple-group-row flex items-center justify-between gap-4">
