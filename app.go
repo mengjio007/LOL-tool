@@ -973,7 +973,7 @@ func (a *App) OpenDouyinWindow() error {
 	return a.OpenWebVideoWindow("douyin")
 }
 
-// CloseWebVideoWindow 复活或点关闭时不再杀进程：通过 CDP 精准暂停+静音，并将窗口瞬间隐藏至后台保活
+// CloseWebVideoWindow 复活或点关闭时不再杀进程：瞬间隐藏窗口至后台，并通过 CDP 精准暂停+静音
 func (a *App) CloseWebVideoWindow() error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
@@ -987,13 +987,13 @@ func (a *App) CloseWebVideoWindow() error {
 	port := a.webVideoPort
 	cached := a.webVideoHWND
 
-	// 1. 先精准暂停并静音页面中的 video/audio
-	cdpEvalMedia(port, true)
-
-	// 2. 取消置顶并将 Chrome/Edge 独立小窗隐藏至后台
+	// 1. 先立即取消置顶并隐藏窗口（0ms 视觉瞬间消失，不卡顿）
 	if hwnd, ok := setVideoWindowVisibility(cached, rootPID, false, 0, 0, 0, 0); ok {
 		a.webVideoHWND = hwnd
 	}
+
+	// 2. 通过 CDP 精准暂停并静音页面中的 video/audio
+	cdpEvalMedia(port, true)
 	return nil
 }
 

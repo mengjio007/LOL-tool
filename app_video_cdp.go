@@ -21,16 +21,29 @@ const (
 )
 
 var (
-	procShowWindowWin32 = syscall.NewLazyDLL("user32.dll").NewProc("ShowWindow")
-	procIsWindowWin32   = syscall.NewLazyDLL("user32.dll").NewProc("IsWindow")
-	procGetParentWin32  = syscall.NewLazyDLL("user32.dll").NewProc("GetParent")
+	procShowWindowWin32    = syscall.NewLazyDLL("user32.dll").NewProc("ShowWindow")
+	procIsWindowWin32      = syscall.NewLazyDLL("user32.dll").NewProc("IsWindow")
+	procGetParentWin32     = syscall.NewLazyDLL("user32.dll").NewProc("GetParent")
+	procGetWindowRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetWindowRect")
 )
+
+type winRect32 struct {
+	Left, Top, Right, Bottom int32
+}
 
 func isWindowValid(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
 	}
 	r, _, _ := procIsWindowWin32.Call(hwnd)
+	return r != 0
+}
+
+func isWindowVisibleWin32(hwnd uintptr) bool {
+	if !isWindowValid(hwnd) {
+		return false
+	}
+	r, _, _ := procIsWindowVisible.Call(hwnd)
 	return r != 0
 }
 
@@ -46,14 +59,14 @@ func allocateFreeLocalPort() int {
 }
 
 // cdpEvalMedia 通过本地 CDP WebSocket 向视频页面精准下发暂停+静音 / 取消静音+续播指令
-func cdpEvalMedia(port int, pause bool) {
+func cdpEvalMedia(port int, pause bool) bool {
 	if port <= 0 {
-		return
+		return false
 	}
 	client := &http.Client{Timeout: 800 * time.Millisecond}
 	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/json", port))
 	if err != nil {
-		return
+		return false
 	}
 	defer resp.Body.Close()
 
@@ -62,7 +75,7 @@ func cdpEvalMedia(port int, pause bool) {
 		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&targets); err != nil {
-		return
+		return false
 	}
 
 	js := `document.querySelectorAll('video, audio').forEach(function(el){try{el.muted=false;if(el.paused){var p=el.play();if(p&&p.catch)p.catch(function(){});}}catch(e){}});`
@@ -71,6 +84,7 @@ func cdpEvalMedia(port int, pause bool) {
 	}
 
 	dialer := websocket.Dialer{HandshakeTimeout: 800 * time.Millisecond}
+	sent := false
 	for _, t := range targets {
 		if t.Type != "page" || t.WebSocketDebuggerURL == "" {
 			continue
@@ -87,14 +101,18 @@ func cdpEvalMedia(port int, pause bool) {
 			},
 		}
 		_ = conn.SetWriteDeadline(time.Now().Add(600 * time.Millisecond))
-		_ = conn.WriteJSON(payload)
+		if err := conn.WriteJSON(payload); err == nil {
+			sent = true
+		}
 		_ = conn.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
 		_, _, _ = conn.ReadMessage()
 		_ = conn.Close()
 	}
+	return sent
 }
 
-// findChromeAppWindowsByPID 查找指定进程树下所有 Chrome/Edge 主窗口 (Chrome_WidgetWin_1)
+// findChromeAppWindowsByPID 查找指定进程树下真正的 Chrome/Edge 主网页窗口
+// 过滤掉 0x0 不可见辅助 Chrome_WidgetWin_1，只返回实际宽高 >= 200x150 的主窗口
 func findChromeAppWindowsByPID(rootPID uint32) []uintptr {
 	if rootPID == 0 {
 		return nil
@@ -122,9 +140,16 @@ func findChromeAppWindowsByPID(rootPID uint32) []uintptr {
 		var clsBuf [128]uint16
 		n, _, _ := procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&clsBuf[0])), uintptr(len(clsBuf)))
 		cls := syscall.UTF16ToString(clsBuf[:n])
-		if cls == "Chrome_WidgetWin_1" {
-			found = append(found, hwnd)
+		if cls != "Chrome_WidgetWin_1" {
+			return 1
 		}
+		// 关键过滤：排除 Chrome 创建的 0x0 / 1x1 隐藏辅助 Chrome_WidgetWin_1 窗口
+		var r winRect32
+		procGetWindowRectWin32.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+		if (r.Right-r.Left) < 200 || (r.Bottom-r.Top) < 150 {
+			return 1
+		}
+		found = append(found, hwnd)
 		return 1
 	})
 	procEnumWindows.Call(cb, 0)
