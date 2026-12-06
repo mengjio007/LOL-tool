@@ -190,6 +190,10 @@ export function GetTodayStats() {
   return window['go']['main']['App']['GetTodayStats']();
 }
 
+export function GetVBCableStats() {
+  return window['go']['main']['App']['GetVBCableStats']();
+}
+
 export function GetVBCableStatus() {
   return window['go']['main']['App']['GetVBCableStatus']();
 }
@@ -256,6 +260,10 @@ export function OpenWebVideoWindow(arg1) {
 
 export function PinScreenshotToScreen(arg1, arg2, arg3) {
   return window['go']['main']['App']['PinScreenshotToScreen'](arg1, arg2, arg3);
+}
+
+export function PlayVBCableTestTone() {
+  return window['go']['main']['App']['PlayVBCableTestTone']();
 }
 
 export function QueryOW2Player(arg1) {

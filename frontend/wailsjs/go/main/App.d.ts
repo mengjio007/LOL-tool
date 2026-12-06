@@ -10,6 +10,7 @@ import {service} from '../models';
 import {articles} from '../models';
 import {screenshot} from '../models';
 import {sysmon} from '../models';
+import {vbcable} from '../models';
 import {main} from '../models';
 
 export function AcceptMatch():Promise<void>;
@@ -106,6 +107,8 @@ export function GetSystemHealth():Promise<sysmon.SystemHealth>;
 
 export function GetTodayStats():Promise<analysis.TodayStats>;
 
+export function GetVBCableStats():Promise<vbcable.BridgeStats>;
+
 export function GetVBCableStatus():Promise<Record<string, any>>;
 
 export function GetVideoHistory():Promise<Array<db.VideoHistory>>;
@@ -139,6 +142,8 @@ export function OpenDouyinWindow():Promise<void>;
 export function OpenWebVideoWindow(arg1:string):Promise<void>;
 
 export function PinScreenshotToScreen(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function PlayVBCableTestTone():Promise<void>;
 
 export function QueryOW2Player(arg1:string):Promise<games.OW2PlayerSummary>;
 

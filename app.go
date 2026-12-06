@@ -542,6 +542,14 @@ func (a *App) StartVBCablePCMBridge() (string, error) {
 	return vbcable.StartPCMBridge()
 }
 
+func (a *App) GetVBCableStats() vbcable.BridgeStats {
+	return vbcable.GetBridgeStats()
+}
+
+func (a *App) PlayVBCableTestTone() error {
+	return vbcable.PlayTestTone()
+}
+
 func (a *App) GetRandomVideoURL(folder string) (string, error) {
 	path, err := livegame.GetRandomVideoFromFolder(folder)
 	if err != nil {

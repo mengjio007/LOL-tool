@@ -176,35 +176,6 @@ export interface AudioDeviceOption {
   kind: 'audioinput' | 'audiooutput';
 }
 
-// Inline AudioWorkletProcessor that taps processed mono audio into 20ms Int16 PCM packets for Go winmm.dll waveOut
-const PCM_TAP_WORKLET_CODE = `
-class PcmTapProcessor extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.chunkSize = 960; // ~20ms at 48kHz
-    this.buf = new Int16Array(this.chunkSize);
-    this.offset = 0;
-  }
-  process(inputs) {
-    const input = inputs[0]?.[0];
-    if (!input) return true;
-    for (let i = 0; i < input.length; i++) {
-      let s = input[i];
-      if (s > 1) s = 1;
-      else if (s < -1) s = -1;
-      this.buf[this.offset++] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      if (this.offset >= this.chunkSize) {
-        const out = this.buf.slice(0);
-        this.port.postMessage(out.buffer, [out.buffer]);
-        this.offset = 0;
-      }
-    }
-    return true;
-  }
-}
-registerProcessor('pcm-tap-processor', PcmTapProcessor);
-`;
-
 export class VoiceChangerEngine {
   private ctx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
@@ -229,8 +200,8 @@ export class VoiceChangerEngine {
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private monitorGain: GainNode | null = null;
-  private pcmTapNode: AudioWorkletNode | null = null;
-  private pcmTapLoaded = false;
+  private pcmScriptNode: ScriptProcessorNode | null = null;
+  private silentSink: GainNode | null = null;
   private vbSocket: WebSocket | null = null;
   private vbBridgeUrl = '';
   private vbBridgeEnabled = false;
@@ -380,37 +351,34 @@ export class VoiceChangerEngine {
     this.monitorGain.connect(ctx.destination);
 
     // 2. Native Windows winmm.dll PCM tap -> streams directly into VB-Cable CABLE Input (bypasses WebView2 setSinkId!)
-    if (ctx.audioWorklet) {
-      if (!this.pcmTapLoaded) {
-        const blob = new Blob([PCM_TAP_WORKLET_CODE], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        try {
-          await ctx.audioWorklet.addModule(url);
-          this.pcmTapLoaded = true;
-        } finally {
-          URL.revokeObjectURL(url);
-        }
+    // Use ScriptProcessorNode (1024 samples ~= 21ms @ 48kHz) stored as class fields so it never gets GC'd
+    // and never fails on WebView2 blob: AudioWorklet restrictions.
+    this.pcmScriptNode = ctx.createScriptProcessor(1024, 1, 1);
+    this.pcmScriptNode.onaudioprocess = (ev) => {
+      const out = ev.outputBuffer.getChannelData(0);
+      out.fill(0);
+      if (!this.vbBridgeEnabled || !this.vbSocket || this.vbSocket.readyState !== WebSocket.OPEN) {
+        return;
       }
-      if (this.pcmTapLoaded) {
-        // Must have numberOfOutputs: 1 and connect to a 0-gain sink -> ctx.destination,
-        // otherwise Chromium's pull-based Web Audio graph never invokes process()!
-        this.pcmTapNode = new AudioWorkletNode(ctx, 'pcm-tap-processor', {
-          numberOfInputs: 1,
-          numberOfOutputs: 1,
-          outputChannelCount: [1],
-        });
-        this.pcmTapNode.port.onmessage = (ev) => {
-          if (this.vbBridgeEnabled && this.vbSocket && this.vbSocket.readyState === WebSocket.OPEN) {
-            this.vbSocket.send(ev.data);
-          }
-        };
-        const silentSink = ctx.createGain();
-        silentSink.gain.value = 0;
-        this.analyser.connect(this.pcmTapNode);
-        this.pcmTapNode.connect(silentSink);
-        silentSink.connect(ctx.destination);
+      const input = ev.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        let s = input[i];
+        if (s > 1) s = 1;
+        else if (s < -1) s = -1;
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
       }
-    }
+      try {
+        this.vbSocket.send(pcm.buffer);
+      } catch {
+        // ignore transient socket error
+      }
+    };
+    this.silentSink = ctx.createGain();
+    this.silentSink.gain.value = 0;
+    this.analyser.connect(this.pcmScriptNode);
+    this.pcmScriptNode.connect(this.silentSink);
+    this.silentSink.connect(ctx.destination);
 
     this.applyDSPParams();
     this.syncOutputRouting();
@@ -465,11 +433,30 @@ export class VoiceChangerEngine {
   }
 
   private openVBSocket() {
-    this.closeVBSocket();
     if (!this.vbBridgeUrl || !this.ctx) return;
+    // Never kill an already open or connecting WebSocket!
+    if (
+      this.vbSocket &&
+      (this.vbSocket.readyState === WebSocket.OPEN || this.vbSocket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+    this.closeVBSocket();
     const rate = Math.round(this.ctx.sampleRate || 48000);
     const ws = new WebSocket(`${this.vbBridgeUrl}?rate=${rate}`);
     ws.binaryType = 'arraybuffer';
+    ws.onclose = () => {
+      if (this.vbSocket === ws) {
+        this.vbSocket = null;
+        if (this.vbBridgeEnabled && this.vbBridgeUrl && this.ctx) {
+          window.setTimeout(() => {
+            if (this.vbBridgeEnabled && !this.vbSocket && this.ctx) {
+              this.openVBSocket();
+            }
+          }, 800);
+        }
+      }
+    };
     this.vbSocket = ws;
   }
 

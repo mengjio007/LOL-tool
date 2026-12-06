@@ -1,10 +1,13 @@
 package vbcable
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -137,7 +140,7 @@ func NewWaveOutPlayer(deviceID int, sampleRate uint32) (*WaveOutPlayer, error) {
 	if r != 0 {
 		return nil, fmt.Errorf("waveOutOpen failed (code %d)", r)
 	}
-	const ringSize = 16
+	const ringSize = 32
 	ring := make([]*queuedBuf, ringSize)
 	for i := range ring {
 		ring[i] = &queuedBuf{}
@@ -208,4 +211,33 @@ func (p *WaveOutPlayer) Close() {
 	}
 	_, _, _ = procWaveOutClose.Call(p.handle)
 	p.handle = 0
+}
+
+// PlayTestTone plays a clean 1.2-second 440Hz test tone directly into VB-Cable CABLE Input
+// so the user can immediately verify that League of Legends / KOOK / Discord receives CABLE Output.
+func PlayTestTone() error {
+	id, _ := FindVBCableDeviceID()
+	if id < 0 {
+		return fmt.Errorf("未检测到 VB-Cable 虚拟声卡设备")
+	}
+	p, err := NewWaveOutPlayer(id, 48000)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+
+	chunk := make([]byte, 960*2)
+	for c := 0; c < 60; c++ { // 60 * 20ms = 1.2s
+		for i := 0; i < 960; i++ {
+			idx := c*960 + i
+			v := int16(math.Sin(2*math.Pi*440*float64(idx)/48000) * 18000)
+			binary.LittleEndian.PutUint16(chunk[i*2:], uint16(v))
+		}
+		if err := p.WritePCM(chunk); err != nil {
+			return err
+		}
+		time.Sleep(18 * time.Millisecond)
+	}
+	time.Sleep(120 * time.Millisecond)
+	return nil
 }

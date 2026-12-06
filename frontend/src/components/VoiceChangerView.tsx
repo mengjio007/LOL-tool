@@ -100,6 +100,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     deviceName: '',
   });
   const [vbBridgeActive, setVbBridgeActive] = useState(false);
+  const [vbStats, setVbStats] = useState<{ connected: boolean; packetsWritten: number; peakPercent: number; lastError: string }>({
+    connected: false,
+    packetsWritten: 0,
+    peakPercent: 0,
+    lastError: '',
+  });
+  const [isTestingTone, setIsTestingTone] = useState(false);
 
   const getEngine = () => {
     if (!engineRef.current) {
@@ -171,6 +178,25 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       // ignore storage errors
     }
   }, [selectedId, semitones, formant, highpassHz, lowGain, midGain, highGain, reverbPct, volume, monitorOn, selectedInput, selectedOutput]);
+
+  // Poll live Go winmm.dll VB-Cable bridge stats so user can confirm audio packets are flowing to CABLE Input
+  useEffect(() => {
+    if (!vbBridgeActive) return;
+    let alive = true;
+    const poll = () => {
+      WailsBridge.getVBCableStats()
+        .then((st) => {
+          if (alive) setVbStats(st);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 400);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [vbBridgeActive]);
 
   // Live VU meter animation loop when live or playing sample
   useEffect(() => {
@@ -950,26 +976,68 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           {/* Smart VB-Cable Detection & Native Windows winmm.dll Direct Bridge Banner */}
           {nativeVBStatus.installed || vbCableDevice ? (
             <div className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-2 text-emerald-300">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {vbBridgeActive
-                    ? isEn
-                      ? `Native Windows Audio Bridge Active -> ${nativeVBStatus.deviceName || 'CABLE Input'} (Select "CABLE Output" in game voice!)`
-                      : `已开启 Windows 原生驱动直通 -> ${nativeVBStatus.deviceName || 'CABLE Input'}（游戏语音选「CABLE Output」即可说话！）`
-                    : isEn
-                    ? `VB-Cable detected (${nativeVBStatus.deviceName || vbCableDevice?.label})`
-                    : `已检测到 VB-Cable 虚拟声卡（${nativeVBStatus.deviceName || vbCableDevice?.label}）`}
-                </span>
+              <div className="flex flex-col gap-0.5 text-emerald-300">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {vbBridgeActive
+                      ? isEn
+                        ? `Native Windows Audio Bridge Active -> ${nativeVBStatus.deviceName || 'CABLE Input'} (Select "CABLE Output" in game voice!)`
+                        : `已开启 Windows 原生驱动直通 -> ${nativeVBStatus.deviceName || 'CABLE Input'}（游戏语音选「CABLE Output」即可说话！）`
+                      : isEn
+                      ? `VB-Cable detected (${nativeVBStatus.deviceName || vbCableDevice?.label})`
+                      : `已检测到 VB-Cable 虚拟声卡（${nativeVBStatus.deviceName || vbCableDevice?.label}）`}
+                  </span>
+                </div>
+                {vbBridgeActive && (
+                  <div className="pl-5 text-[10px] text-emerald-200/80 font-mono">
+                    {vbStats.lastError
+                      ? `⚠ ${vbStats.lastError}`
+                      : vbStats.connected
+                      ? isEn
+                        ? `Streaming LIVE · ${vbStats.packetsWritten} pkts · Virtual Mic Level ${vbStats.peakPercent}%`
+                        : `实时推流中 · 已发送 ${vbStats.packetsWritten} 包 · 虚拟麦实时音量 ${vbStats.peakPercent}%`
+                      : isEn
+                      ? 'Bridge ready — click "Start Voice Changer" above to stream to virtual mic'
+                      : '通道就绪 — 点击上方「开启实时变声」后即可向虚拟麦推流'}
+                  </div>
+                )}
               </div>
-              {!vbBridgeActive && (
-                <button
-                  onClick={() => refreshDevices(true)}
-                  className="px-2.5 py-1 rounded-md bg-emerald-500 hover:brightness-110 text-slate-950 font-semibold text-[11px] cursor-pointer transition-all"
-                >
-                  {isEn ? 'Connect Bridge' : '连接直通通道'}
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {vbBridgeActive && (
+                  <button
+                    disabled={isTestingTone}
+                    onClick={async () => {
+                      setIsTestingTone(true);
+                      setErrorMsg(null);
+                      try {
+                        await WailsBridge.playVBCableTestTone();
+                      } catch (err: any) {
+                        setErrorMsg(String(err?.message || err));
+                      } finally {
+                        setIsTestingTone(false);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-medium text-[11px] cursor-pointer transition-all disabled:opacity-50"
+                  >
+                    {isTestingTone
+                      ? isEn
+                        ? 'Sending Beep...'
+                        : '正在发测试音...'
+                      : isEn
+                      ? 'Send Test Beep'
+                      : '发送测试音到游戏'}
+                  </button>
+                )}
+                {!vbBridgeActive && (
+                  <button
+                    onClick={() => refreshDevices(true)}
+                    className="px-2.5 py-1 rounded-md bg-emerald-500 hover:brightness-110 text-slate-950 font-semibold text-[11px] cursor-pointer transition-all"
+                  >
+                    {isEn ? 'Connect Bridge' : '连接直通通道'}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">

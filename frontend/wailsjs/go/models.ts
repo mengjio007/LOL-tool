@@ -1403,3 +1403,26 @@ export namespace updater {
 
 }
 
+export namespace vbcable {
+	
+	export class BridgeStats {
+	    connected: boolean;
+	    packetsWritten: number;
+	    peakPercent: number;
+	    lastError: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BridgeStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connected = source["connected"];
+	        this.packetsWritten = source["packetsWritten"];
+	        this.peakPercent = source["peakPercent"];
+	        this.lastError = source["lastError"];
+	    }
+	}
+
+}
+
