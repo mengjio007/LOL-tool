@@ -795,7 +795,8 @@ func (a *App) GetVideoHistory() ([]db.VideoHistory, error) {
 	return store.GetHistory(20)
 }
 
-// OpenWebVideoWindow 唤起或毫秒恢复系统级独立视频小窗（支持保活隐藏与 CDP 精准暂停/续播）
+// OpenWebVideoWindow 使用日常 Chrome（未安装则自动回退到日常 Edge）直接打开 --app 独立小窗
+// 直接复用日常浏览器登录态，通过窗口差集精准锁定新小窗 HWND，绝不干扰日常其他网页
 func (a *App) OpenWebVideoWindow(platformKey string) error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
@@ -832,22 +833,18 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		posY = 0
 	}
 
-	// 若已有后台保活窗口且平台一致：毫秒级唤醒并自动取消静音续播，免冷启动！
-	if a.webVideoPID != 0 || isWindowValid(a.webVideoHWND) {
-		if a.webVideoPlatformKey == platform.Key {
-			if hwnd, ok := setVideoWindowVisibility(a.webVideoHWND, a.webVideoPID, true, posX, posY, platform.WindowWidth, platform.WindowHeight); ok {
-				a.webVideoHWND = hwnd
-				a.webVideoVisible = true
-				port := a.webVideoPort
-				go cdpEvalMedia(port, false)
-				return nil
-			}
-		}
-		// 平台已切换或旧窗口已被手动关闭：先彻底销毁旧进程再重新启动
-		a.destroyWebVideoLocked()
+	// 若当前小窗已打开且平台一致，直接将其拉回前台置顶即可
+	if isWindowValid(a.webVideoHWND) && a.webVideoPlatformKey == platform.Key {
+		pinSingleWindowTopmost(a.webVideoHWND, posX, posY, platform.WindowWidth, platform.WindowHeight, true)
+		return nil
+	}
+	// 若切了平台，先关掉旧小窗（只发 WM_CLOSE 给旧小窗，不动日常浏览器）
+	if isWindowValid(a.webVideoHWND) {
+		procPostMessageW.Call(a.webVideoHWND, wmClose, 0, 0)
+		a.webVideoHWND = 0
 	}
 
-	// 优先使用 Google Chrome（解码与流畅度更佳），未安装时自动回退到 Microsoft Edge
+	// 优先使用日常 Google Chrome，未安装时自动回退到日常 Microsoft Edge
 	localAppData := os.Getenv("LOCALAPPDATA")
 	browserCandidates := []string{
 		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
@@ -866,104 +863,81 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 		}
 	}
 
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		appData = os.TempDir()
-	}
-	// 每个平台独立隔离的用户目录，各网站登录信息独立持久化且永不冲突
-	profileDir := filepath.Join(appData, "lol-helper", platform.ProfileDir)
-	_ = os.MkdirAll(profileDir, 0755)
+	// 启动前先快照桌面现有的 Chrome/Edge 主窗，用于精准识别新弹出的小窗 HWND
+	beforeWins := snapshotChromiumTopWindows()
 
-	cdpPort := allocateFreeLocalPort()
-	args := []string{
+	// 不传 --user-data-dir，直接复用日常 Chrome/Edge 的默认配置登录态与进程，省内存且免扫码
+	cmd := exec.Command(browserPath,
+		"--profile-directory=Default",
 		fmt.Sprintf("--app=%s", platform.URL),
-		fmt.Sprintf("--user-data-dir=%s", profileDir),
 		fmt.Sprintf("--window-size=%d,%d", platform.WindowWidth, platform.WindowHeight),
 		fmt.Sprintf("--window-position=%d,%d", posX, posY),
-		"--disable-notifications",
-		"--disable-background-mode",
-		"--disable-features=Translate",
 		"--no-first-run",
 		"--no-default-browser-check",
-	}
-	if cdpPort > 0 {
-		args = append(args,
-			fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
-			"--remote-allow-origins=*",
-		)
-	}
-
-	cmd := exec.Command(browserPath, args...)
+	)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+
 	a.douyinCmd = cmd
 	a.webVideoVisible = true
-	a.webVideoPort = cdpPort
 	a.webVideoPlatformKey = platform.Key
-	a.webVideoPID = uint32(cmd.Process.Pid)
 	a.webVideoHWND = 0
+	a.webVideoPID = uint32(cmd.Process.Pid)
+	sessionID := a.webVideoPID
 
-	// 记录到 SQLite 历史记录
 	if store != nil {
 		_ = store.RecordHistory(platform.Key, "launch", "Champion", 0)
 	}
 
-	// 启动后台持续置顶维护（首次发现 Chrome_WidgetWin_1 时缓存 HWND；隐藏保活期间跳过置顶）
-	go func(pid, x, y, w, h int) {
-		ticker := time.NewTicker(350 * time.Millisecond)
+	// 异步通过差集捕获新弹出的 --app 小窗，并仅对该单个窗口维持居中置顶
+	go func(before map[uintptr]bool, sid uint32, x, y, w, h int) {
+		var hwnd uintptr
+		deadline := time.Now().Add(6 * time.Second)
+		for time.Now().Before(deadline) {
+			a.douyinMutex.Lock()
+			stillSame := (a.webVideoPID == sid)
+			a.douyinMutex.Unlock()
+			if !stillSame {
+				return
+			}
+			if found := findNewChromiumWindow(before); found != 0 {
+				hwnd = found
+				a.douyinMutex.Lock()
+				if a.webVideoPID == sid {
+					a.webVideoHWND = hwnd
+				}
+				a.douyinMutex.Unlock()
+				pinSingleWindowTopmost(hwnd, x, y, w, h, true)
+				break
+			}
+			time.Sleep(120 * time.Millisecond)
+		}
+		if hwnd == 0 {
+			return
+		}
+
+		ticker := time.NewTicker(400 * time.Millisecond)
 		defer ticker.Stop()
 		for range ticker.C {
 			a.douyinMutex.Lock()
-			sameSession := (a.webVideoPID == uint32(pid))
-			visible := a.webVideoVisible
-			cached := a.webVideoHWND
+			stillSame := (a.webVideoPID == sid && a.webVideoHWND == hwnd && a.webVideoVisible)
 			a.douyinMutex.Unlock()
-			if !sameSession {
-				break
-			}
-			if cached == 0 {
-				if wins := findChromeAppWindowsByPID(uint32(pid)); len(wins) > 0 {
+			if !stillSame || !isWindowValid(hwnd) {
+				if !isWindowValid(hwnd) {
 					a.douyinMutex.Lock()
-					if a.webVideoPID == uint32(pid) {
-						a.webVideoHWND = wins[0]
+					if a.webVideoHWND == hwnd {
+						a.webVideoHWND = 0
+						a.webVideoVisible = false
+						a.webVideoPlatformKey = ""
 					}
 					a.douyinMutex.Unlock()
 				}
-			} else if !isWindowValid(cached) {
-				// 用户手动关掉了视频窗口
-				a.douyinMutex.Lock()
-				if a.webVideoPID == uint32(pid) {
-					a.douyinCmd = nil
-					a.webVideoVisible = false
-					a.webVideoPort = 0
-					a.webVideoPlatformKey = ""
-					a.webVideoHWND = 0
-					a.webVideoPID = 0
-				}
-				a.douyinMutex.Unlock()
 				break
 			}
-			if visible {
-				pinProcessWindowsTopmost(pid, x, y, w, h)
-			}
+			pinSingleWindowTopmost(hwnd, x, y, w, h, false)
 		}
-	}(cmd.Process.Pid, posX, posY, platform.WindowWidth, platform.WindowHeight)
-
-	go func(target *exec.Cmd) {
-		_ = target.Wait()
-		a.douyinMutex.Lock()
-		// 仅当缓存的 HWND 也无效时才清理会话（兼容 Chrome launcher 进程提前退出的情况）
-		if a.douyinCmd == target && !isWindowValid(a.webVideoHWND) {
-			a.douyinCmd = nil
-			a.webVideoVisible = false
-			a.webVideoPort = 0
-			a.webVideoPlatformKey = ""
-			a.webVideoHWND = 0
-			a.webVideoPID = 0
-		}
-		a.douyinMutex.Unlock()
-	}(cmd)
+	}(beforeWins, sessionID, posX, posY, platform.WindowWidth, platform.WindowHeight)
 
 	return nil
 }
@@ -973,85 +947,27 @@ func (a *App) OpenDouyinWindow() error {
 	return a.OpenWebVideoWindow("douyin")
 }
 
-// CloseWebVideoWindow 复活或点关闭时不再杀进程：瞬间隐藏窗口至后台，并通过 CDP 精准暂停+静音
+// CloseWebVideoWindow 仅向本助手打开的单个视频小窗发送 WM_CLOSE，绝不影响用户日常 Chrome/Edge 其他窗口
 func (a *App) CloseWebVideoWindow() error {
 	a.douyinMutex.Lock()
 	defer a.douyinMutex.Unlock()
 
-	if a.webVideoPID == 0 && !isWindowValid(a.webVideoHWND) {
-		return nil
-	}
-
-	a.webVideoVisible = false
-	rootPID := a.webVideoPID
-	port := a.webVideoPort
-	cached := a.webVideoHWND
-
-	// 1. 先立即取消置顶并隐藏窗口（0ms 视觉瞬间消失，不卡顿）
-	if hwnd, ok := setVideoWindowVisibility(cached, rootPID, false, 0, 0, 0, 0); ok {
-		a.webVideoHWND = hwnd
-	}
-
-	// 2. 通过 CDP 精准暂停并静音页面中的 video/audio
-	cdpEvalMedia(port, true)
-	return nil
-}
-
-// DestroyWebVideoWindow 彻底关闭视频浏览器进程（应用退出或切换视频平台时调用，防止僵尸进程）
-func (a *App) DestroyWebVideoWindow() error {
-	a.douyinMutex.Lock()
-	defer a.douyinMutex.Unlock()
-	a.destroyWebVideoLocked()
-	return nil
-}
-
-func (a *App) destroyWebVideoLocked() {
-	centeredMu.Lock()
-	centeredWindows = make(map[uintptr]bool)
-	centeredMu.Unlock()
-
-	rootPID := a.webVideoPID
-	cached := a.webVideoHWND
-	a.douyinCmd = nil
-	a.webVideoVisible = false
-	a.webVideoPort = 0
-	a.webVideoPlatformKey = ""
+	hwnd := a.webVideoHWND
 	a.webVideoHWND = 0
+	a.webVideoVisible = false
 	a.webVideoPID = 0
+	a.webVideoPlatformKey = ""
+	a.douyinCmd = nil
 
-	if isWindowValid(cached) {
-		procPostMessageW.Call(cached, wmClose, 0, 0)
+	if isWindowValid(hwnd) {
+		procPostMessageW.Call(hwnd, wmClose, 0, 0)
 	}
-	if rootPID == 0 {
-		return
-	}
+	return nil
+}
 
-	targetPIDs := getProcessTreePIDs(rootPID)
-	if len(targetPIDs) == 0 {
-		return
-	}
-
-	pidSet := make(map[uint32]bool)
-	for _, p := range targetPIDs {
-		pidSet[p] = true
-	}
-
-	cb := syscall.NewCallback(func(hwnd uintptr, lParam uintptr) uintptr {
-		var pid uint32
-		procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pidSet[pid] {
-			procPostMessageW.Call(hwnd, wmClose, 0, 0)
-		}
-		return 1
-	})
-	procEnumWindows.Call(cb, 0)
-
-	pidsToClean := make([]uint32, len(targetPIDs))
-	copy(pidsToClean, targetPIDs)
-	go func() {
-		time.Sleep(350 * time.Millisecond)
-		killProcessTreePIDs(pidsToClean)
-	}()
+// DestroyWebVideoWindow 应用退出时只关闭本助手打开的视频小窗，绝不杀用户日常浏览器进程
+func (a *App) DestroyWebVideoWindow() error {
+	return a.CloseWebVideoWindow()
 }
 
 // CloseDouyinWindow 兼容旧前端调用
