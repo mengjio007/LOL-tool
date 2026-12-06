@@ -62,7 +62,7 @@ func (a *App) startup(ctx context.Context) {
 	if s, err := db.InitDB(); err == nil {
 		// SQLite 主存储：优先从 %APPDATA%\lol-helper\app_data.db 读取配置；首次启动自动导入旧配置并持久化
 		if val, err := s.GetSetting("app_config"); err == nil && val != "" {
-			var dbCfg config.Config
+			dbCfg := config.Default()
 			if err := json.Unmarshal([]byte(val), &dbCfg); err == nil {
 				config.SetInMemory(dbCfg)
 			}

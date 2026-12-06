@@ -228,6 +228,10 @@ func init() {
 	_ = Load()
 }
 
+func Default() Config {
+	return defaultConfig
+}
+
 func Get() Config {
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
