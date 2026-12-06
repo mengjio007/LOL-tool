@@ -392,16 +392,23 @@ export class VoiceChangerEngine {
         }
       }
       if (this.pcmTapLoaded) {
+        // Must have numberOfOutputs: 1 and connect to a 0-gain sink -> ctx.destination,
+        // otherwise Chromium's pull-based Web Audio graph never invokes process()!
         this.pcmTapNode = new AudioWorkletNode(ctx, 'pcm-tap-processor', {
           numberOfInputs: 1,
-          numberOfOutputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
         });
         this.pcmTapNode.port.onmessage = (ev) => {
           if (this.vbBridgeEnabled && this.vbSocket && this.vbSocket.readyState === WebSocket.OPEN) {
             this.vbSocket.send(ev.data);
           }
         };
+        const silentSink = ctx.createGain();
+        silentSink.gain.value = 0;
         this.analyser.connect(this.pcmTapNode);
+        this.pcmTapNode.connect(silentSink);
+        silentSink.connect(ctx.destination);
       }
     }
 
