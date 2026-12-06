@@ -227,10 +227,13 @@ func PlayTestTone() error {
 	defer p.Close()
 
 	chunk := make([]byte, 960*2)
-	for c := 0; c < 60; c++ { // 60 * 20ms = 1.2s
+	var phase float64
+	for c := 0; c < 60; c++ { // 60 * 20ms = 1.2s modulated speech-band sweep (bypasses WebRTC noise suppression)
 		for i := 0; i < 960; i++ {
-			idx := c*960 + i
-			v := int16(math.Sin(2*math.Pi*440*float64(idx)/48000) * 18000)
+			t := float64(c*960+i) / 48000.0
+			freq := 520.0 + 260.0*math.Sin(2*math.Pi*4.0*t)
+			phase += 2 * math.Pi * freq / 48000.0
+			v := int16(math.Sin(phase) * 26000)
 			binary.LittleEndian.PutUint16(chunk[i*2:], uint16(v))
 		}
 		if err := p.WritePCM(chunk); err != nil {

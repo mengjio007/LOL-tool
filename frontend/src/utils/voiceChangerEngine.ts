@@ -362,10 +362,11 @@ export class VoiceChangerEngine {
       }
       const input = ev.inputBuffer.getChannelData(0);
       const pcm = new Int16Array(input.length);
+      // Apply +7.5dB (2.4x) makeup gain + soft tanh limiter for virtual mic so
+      // League of Legends / KOOK / Discord calibration easily reaches the golden zone
+      // without clipping or making headphone ear-monitor too loud.
       for (let i = 0; i < input.length; i++) {
-        let s = input[i];
-        if (s > 1) s = 1;
-        else if (s < -1) s = -1;
+        const s = Math.tanh(input[i] * 2.4);
         pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
       }
       try {
