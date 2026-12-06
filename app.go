@@ -912,7 +912,7 @@ func (a *App) OpenWebVideoWindow(platformKey string) error {
 				// 若是抖音平台：等待首屏导航栏渲染后，后台自动模拟点击左侧「推荐」（不移动真实鼠标）
 				if pKey == "douyin" {
 					go func(hWin uintptr, sID uint32) {
-						time.Sleep(1800 * time.Millisecond)
+						time.Sleep(2200 * time.Millisecond)
 						a.douyinMutex.Lock()
 						ok := (a.webVideoPID == sID && a.webVideoHWND == hWin && a.webVideoVisible)
 						a.douyinMutex.Unlock()

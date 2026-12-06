@@ -11,7 +11,7 @@ var (
 	procGetParentWin32     = syscall.NewLazyDLL("user32.dll").NewProc("GetParent")
 	procGetWindowRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetWindowRect")
 	procFindWindowExW      = syscall.NewLazyDLL("user32.dll").NewProc("FindWindowExW")
-	procGetDpiForWindow    = syscall.NewLazyDLL("user32.dll").NewProc("GetDpiForWindow")
+	procGetClientRectWin32 = syscall.NewLazyDLL("user32.dll").NewProc("GetClientRect")
 )
 
 const (
@@ -109,17 +109,16 @@ func clickDouyinRecommendTab(mainHWND uintptr) {
 		targetHWND = mainHWND
 	}
 
-	// 读取窗口真实 DPI（兼容 100% / 125% / 150% / 200% 系统缩放）
+	// 用目标渲染窗口自身的 GetClientRect 高度反推精确坐标系缩放比（彻底免疫 DPI Aware 差异）
+	// 默认 1080x820 窗口下抖音网页可视区高度约 783 CSS px；「推荐」按钮中心实测为 CSS (36, 152)
 	scale := 1.0
-	if procGetDpiForWindow.Find() == nil {
-		if dpi, _, _ := procGetDpiForWindow.Call(mainHWND); dpi >= 96 && dpi <= 384 {
-			scale = float64(dpi) / 96.0
-		}
+	var cr winRect32
+	if r, _, _ := procGetClientRectWin32.Call(targetHWND, uintptr(unsafe.Pointer(&cr))); r != 0 && cr.Bottom > 400 {
+		scale = float64(cr.Bottom) / 783.0
 	}
 
-	// 抖音网页版左侧导航栏第 2 项「推荐」在 100% DPI 客户区坐标约 (68, 130)
-	clickX := int(68.0 * scale)
-	clickY := int(130.0 * scale)
+	clickX := int(36.0 * scale)
+	clickY := int(152.0 * scale)
 	lParam := uintptr((clickY << 16) | (clickX & 0xFFFF))
 
 	procPostMessageW.Call(targetHWND, wmMouseMoveWin32, 0, lParam)
