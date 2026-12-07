@@ -147,27 +147,30 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       setVuLevel(0);
       return;
     }
-    let raf = 0;
-    const poll = () => {
-      if (clientRef.current) setVuLevel(clientRef.current.getLevel());
-      raf = requestAnimationFrame(poll);
-    };
-    raf = requestAnimationFrame(poll);
+    let lastLevel = -1;
+    const vuTmr = window.setInterval(() => {
+      if (!clientRef.current) return;
+      const next = clientRef.current.getLevel();
+      if (next !== lastLevel) {
+        lastLevel = next;
+        setVuLevel(next);
+      }
+    }, 100);
     const statusTmr = window.setInterval(() => {
       WailsBridge.getVoicePluginStatus()
         .then((st) => {
           if (st) setPluginStatus(st);
         })
         .catch(() => {});
-    }, 2000);
+    }, 3000);
     return () => {
-      cancelAnimationFrame(raf);
+      clearInterval(vuTmr);
       clearInterval(statusTmr);
     };
   }, [isLive]);
 
   useEffect(() => {
-    if (!vbStatus.installed) return;
+    if (!vbStatus.installed || !isLive) return;
     let alive = true;
     const tmr = window.setInterval(() => {
       WailsBridge.getVBCableStats()
@@ -175,12 +178,12 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           if (alive) setVbStats(s);
         })
         .catch(() => {});
-    }, 500);
+    }, 1000);
     return () => {
       alive = false;
       clearInterval(tmr);
     };
-  }, [vbStatus.installed]);
+  }, [vbStatus.installed, isLive]);
 
   const handleInstallPlugin = async () => {
     setErrorMsg(null);

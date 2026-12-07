@@ -229,10 +229,11 @@ export function ToolboxView({ lang }: ToolboxViewProps) {
   const [dateInput, setDateInput] = useState(() => formatLocalDateTime(Date.now()));
 
   useEffect(() => {
-    if (clockPaused) return;
-    const tmr = window.setInterval(() => setNowMs(Date.now()), 500);
+    if (clockPaused || subTab !== 'timestamp') return;
+    setNowMs(Date.now());
+    const tmr = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(tmr);
-  }, [clockPaused]);
+  }, [clockPaused, subTab]);
 
   const parsedTsMs = (() => {
     const trimmed = tsInput.trim();
