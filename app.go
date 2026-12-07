@@ -27,6 +27,7 @@ import (
 	"lol/internal/toolbox"
 	"lol/internal/updater"
 	"lol/internal/vbcable"
+	"lol/internal/voiceplugin"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -38,6 +39,7 @@ type App struct {
 	gameWatcher       *games.Watcher
 	cs2GSI            *games.CS2GSIServer
 	screenshotHotkey  *screenshot.HotkeyManager
+	voicePlugin       *voiceplugin.Manager
 	screenshotMu      sync.Mutex
 	screenshotActive  bool
 	preCaptureState   preCaptureWindowState
@@ -86,6 +88,11 @@ func (a *App) startup(ctx context.Context) {
 	a.manager.Start()
 	a.startGamesHub()
 	a.startScreenshotService()
+	a.voicePlugin = voiceplugin.NewManager(func(p voiceplugin.InstallProgress) {
+		if a.ctx != nil {
+			wailsRuntime.EventsEmit(a.ctx, "voiceplugin:progress", p)
+		}
+	})
 }
 
 // shutdown is called when the app stops
@@ -93,6 +100,9 @@ func (a *App) shutdown(ctx context.Context) {
 	_ = a.DestroyWebVideoWindow()
 	a.stopScreenshotService()
 	a.stopGamesHub()
+	if a.voicePlugin != nil {
+		a.voicePlugin.Stop()
+	}
 	if store := db.GetStore(); store != nil {
 		_ = store.Close()
 	}
@@ -1088,6 +1098,76 @@ func (a *App) OpenOW2CNStatsWindow(site string) error {
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Start()
+}
+
+// --- Optional AI Voice Plugin (Papagei-style Zero-Shot Seed-VC) ---
+
+func (a *App) ensureVoicePlugin() *voiceplugin.Manager {
+	if a.voicePlugin == nil {
+		a.voicePlugin = voiceplugin.NewManager(func(p voiceplugin.InstallProgress) {
+			if a.ctx != nil {
+				wailsRuntime.EventsEmit(a.ctx, "voiceplugin:progress", p)
+			}
+		})
+	}
+	return a.voicePlugin
+}
+
+func (a *App) GetVoicePluginStatus() voiceplugin.PluginStatus {
+	return a.ensureVoicePlugin().GetStatus()
+}
+
+func (a *App) InstallVoicePlugin(zipSourceURL string, installSeedVC bool) error {
+	return a.ensureVoicePlugin().InstallPlugin(zipSourceURL, installSeedVC)
+}
+
+func (a *App) StartVoicePlugin() error {
+	return a.ensureVoicePlugin().Start()
+}
+
+func (a *App) StopVoicePlugin() {
+	a.ensureVoicePlugin().Stop()
+}
+
+func (a *App) UninstallVoicePlugin() error {
+	return a.ensureVoicePlugin().Uninstall()
+}
+
+func (a *App) ImportVoiceRefClips() ([]voiceplugin.RefVoiceClip, error) {
+	mgr := a.ensureVoicePlugin()
+	if a.ctx == nil {
+		return mgr.ListRefVoices()
+	}
+	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "导入 3~10 秒参考音色音频 (.wav / .mp3 / .flac)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "参考音频 (*.wav;*.mp3;*.flac;*.ogg;*.m4a)", Pattern: "*.wav;*.mp3;*.flac;*.ogg;*.m4a"},
+		},
+	})
+	if err != nil || len(paths) == 0 {
+		return mgr.ListRefVoices()
+	}
+	for _, p := range paths {
+		_ = mgr.ImportRefVoiceFile(p)
+	}
+	return mgr.ListRefVoices()
+}
+
+func (a *App) DeleteVoiceRefClip(fileName string) ([]voiceplugin.RefVoiceClip, error) {
+	mgr := a.ensureVoicePlugin()
+	if err := mgr.DeleteRefVoice(fileName); err != nil {
+		return nil, err
+	}
+	return mgr.ListRefVoices()
+}
+
+func (a *App) OpenVoicePluginDir() error {
+	dir, err := voiceplugin.PluginDir()
+	if err != nil {
+		return err
+	}
+	_ = os.MkdirAll(dir, 0755)
+	return exec.Command("explorer.exe", dir).Start()
 }
 
 

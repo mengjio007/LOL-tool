@@ -1,3 +1,32 @@
+export interface VoiceRefClip {
+  name: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
+export interface VoicePluginStatus {
+  installed: boolean;
+  running: boolean;
+  installing: boolean;
+  pluginDir: string;
+  installSizeMb: number;
+  endpointUrl: string;
+  backend: string;
+  gpuName: string;
+  hasNvidia: boolean;
+  recommendedDevice: string;
+  pythonFound: boolean;
+  pythonPath: string;
+  refVoices: VoiceRefClip[];
+  lastError: string;
+}
+
+export interface VoicePluginProgress {
+  stage: string;
+  percent: number;
+  detail: string;
+}
+
 export interface ToolboxHashResult {
   md5Lower32: string;
   md5Upper32: string;
@@ -641,6 +670,14 @@ declare global {
           ToolboxQueryIPLocation: (query: string, ip138Token: string) => Promise<ToolboxIPLocationResult>;
           QueryOW2CNPlayer: (battleTag: string, apiBase: string, token: string) => Promise<OW2PlayerSummary>;
           OpenOW2CNStatsWindow: (site: string) => Promise<void>;
+          GetVoicePluginStatus: () => Promise<VoicePluginStatus>;
+          InstallVoicePlugin: (zipSourceURL: string, installSeedVC: boolean) => Promise<void>;
+          StartVoicePlugin: () => Promise<void>;
+          StopVoicePlugin: () => Promise<void>;
+          UninstallVoicePlugin: () => Promise<void>;
+          ImportVoiceRefClips: () => Promise<VoiceRefClip[]>;
+          DeleteVoiceRefClip: (fileName: string) => Promise<VoiceRefClip[]>;
+          OpenVoicePluginDir: () => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1611,5 +1648,78 @@ export const WailsBridge = {
     if (window.go?.main?.App?.OpenOW2CNStatsWindow) {
       await window.go.main.App.OpenOW2CNStatsWindow(site);
     }
+  },
+
+  // --- Optional AI Voice Plugin (Papagei-style Zero-Shot) ---
+  async getVoicePluginStatus(): Promise<VoicePluginStatus> {
+    if (window.go?.main?.App?.GetVoicePluginStatus) {
+      return await window.go.main.App.GetVoicePluginStatus();
+    }
+    return {
+      installed: false,
+      running: false,
+      installing: false,
+      pluginDir: '',
+      installSizeMb: 0,
+      endpointUrl: 'http://127.0.0.1:18990',
+      backend: '',
+      gpuName: '',
+      hasNvidia: false,
+      recommendedDevice: 'cpu',
+      pythonFound: false,
+      pythonPath: '',
+      refVoices: [],
+      lastError: '',
+    };
+  },
+
+  async installVoicePlugin(zipSourceURL = '', installSeedVC = true): Promise<void> {
+    if (window.go?.main?.App?.InstallVoicePlugin) {
+      await window.go.main.App.InstallVoicePlugin(zipSourceURL, installSeedVC);
+    }
+  },
+
+  async startVoicePlugin(): Promise<void> {
+    if (window.go?.main?.App?.StartVoicePlugin) {
+      await window.go.main.App.StartVoicePlugin();
+    }
+  },
+
+  async stopVoicePlugin(): Promise<void> {
+    if (window.go?.main?.App?.StopVoicePlugin) {
+      await window.go.main.App.StopVoicePlugin();
+    }
+  },
+
+  async uninstallVoicePlugin(): Promise<void> {
+    if (window.go?.main?.App?.UninstallVoicePlugin) {
+      await window.go.main.App.UninstallVoicePlugin();
+    }
+  },
+
+  async importVoiceRefClips(): Promise<VoiceRefClip[]> {
+    if (window.go?.main?.App?.ImportVoiceRefClips) {
+      return (await window.go.main.App.ImportVoiceRefClips()) || [];
+    }
+    return [];
+  },
+
+  async deleteVoiceRefClip(fileName: string): Promise<VoiceRefClip[]> {
+    if (window.go?.main?.App?.DeleteVoiceRefClip) {
+      return (await window.go.main.App.DeleteVoiceRefClip(fileName)) || [];
+    }
+    return [];
+  },
+
+  async openVoicePluginDir(): Promise<void> {
+    if (window.go?.main?.App?.OpenVoicePluginDir) {
+      await window.go.main.App.OpenVoicePluginDir();
+    }
+  },
+
+  onVoicePluginProgress(callback: (p: VoicePluginProgress) => void): () => void {
+    return subscribeWailsEvent('voiceplugin:progress', (p: VoicePluginProgress) => {
+      if (p) callback(p);
+    });
   },
 };

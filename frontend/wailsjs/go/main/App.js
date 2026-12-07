@@ -74,6 +74,10 @@ export function DeleteSoundboardClip(arg1) {
   return window['go']['main']['App']['DeleteSoundboardClip'](arg1);
 }
 
+export function DeleteVoiceRefClip(arg1) {
+  return window['go']['main']['App']['DeleteVoiceRefClip'](arg1);
+}
+
 export function DestroyWebVideoWindow() {
   return window['go']['main']['App']['DestroyWebVideoWindow']();
 }
@@ -206,6 +210,10 @@ export function GetVideoPlatforms() {
   return window['go']['main']['App']['GetVideoPlatforms']();
 }
 
+export function GetVoicePluginStatus() {
+  return window['go']['main']['App']['GetVoicePluginStatus']();
+}
+
 export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
 }
@@ -214,12 +222,20 @@ export function ImportSoundboardClips() {
   return window['go']['main']['App']['ImportSoundboardClips']();
 }
 
+export function ImportVoiceRefClips() {
+  return window['go']['main']['App']['ImportVoiceRefClips']();
+}
+
 export function InstallCS2GSIConfig(arg1, arg2) {
   return window['go']['main']['App']['InstallCS2GSIConfig'](arg1, arg2);
 }
 
 export function InstallVBCable() {
   return window['go']['main']['App']['InstallVBCable']();
+}
+
+export function InstallVoicePlugin(arg1, arg2) {
+  return window['go']['main']['App']['InstallVoicePlugin'](arg1, arg2);
 }
 
 export function InviteFriendToLobby(arg1) {
@@ -256,6 +272,10 @@ export function OpenDouyinWindow() {
 
 export function OpenOW2CNStatsWindow(arg1) {
   return window['go']['main']['App']['OpenOW2CNStatsWindow'](arg1);
+}
+
+export function OpenVoicePluginDir() {
+  return window['go']['main']['App']['OpenVoicePluginDir']();
 }
 
 export function OpenWebVideoWindow(arg1) {
@@ -370,8 +390,16 @@ export function StartVBCablePCMBridge() {
   return window['go']['main']['App']['StartVBCablePCMBridge']();
 }
 
+export function StartVoicePlugin() {
+  return window['go']['main']['App']['StartVoicePlugin']();
+}
+
 export function StopMatchmaking() {
   return window['go']['main']['App']['StopMatchmaking']();
+}
+
+export function StopVoicePlugin() {
+  return window['go']['main']['App']['StopVoicePlugin']();
 }
 
 export function ToggleGameMod(arg1, arg2) {
@@ -408,6 +436,10 @@ export function TriggerTestGameEvent(arg1) {
 
 export function TriggerTestRespawn() {
   return window['go']['main']['App']['TriggerTestRespawn']();
+}
+
+export function UninstallVoicePlugin() {
+  return window['go']['main']['App']['UninstallVoicePlugin']();
 }
 
 export function UpdateScreenshotHotkey(arg1, arg2) {

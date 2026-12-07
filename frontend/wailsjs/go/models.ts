@@ -1528,3 +1528,80 @@ export namespace vbcable {
 
 }
 
+export namespace voiceplugin {
+	
+	export class RefVoiceClip {
+	    name: string;
+	    fileName: string;
+	    sizeBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RefVoiceClip(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.fileName = source["fileName"];
+	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+	export class PluginStatus {
+	    installed: boolean;
+	    running: boolean;
+	    installing: boolean;
+	    pluginDir: string;
+	    installSizeMb: number;
+	    endpointUrl: string;
+	    backend: string;
+	    gpuName: string;
+	    hasNvidia: boolean;
+	    recommendedDevice: string;
+	    pythonFound: boolean;
+	    pythonPath: string;
+	    refVoices: RefVoiceClip[];
+	    lastError: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.installed = source["installed"];
+	        this.running = source["running"];
+	        this.installing = source["installing"];
+	        this.pluginDir = source["pluginDir"];
+	        this.installSizeMb = source["installSizeMb"];
+	        this.endpointUrl = source["endpointUrl"];
+	        this.backend = source["backend"];
+	        this.gpuName = source["gpuName"];
+	        this.hasNvidia = source["hasNvidia"];
+	        this.recommendedDevice = source["recommendedDevice"];
+	        this.pythonFound = source["pythonFound"];
+	        this.pythonPath = source["pythonPath"];
+	        this.refVoices = this.convertValues(source["refVoices"], RefVoiceClip);
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
