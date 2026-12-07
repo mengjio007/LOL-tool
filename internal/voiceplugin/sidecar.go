@@ -192,6 +192,9 @@ class RVCRealtimeEngine:
             else:
                 self.device = "cpu"
                 self.is_half = False
+                # Cap CPU threads to half of logical cores so Windows/UI never freezes during CPU inference
+                cpu_cnt = os.cpu_count() or 4
+                torch.set_num_threads(max(2, min(4, cpu_cnt // 2)))
 
             self.backend_status = f"加载 RVC 网络结构 ({self.device})..."
             self.rvc_classes = _load_rvc_models_module()
@@ -456,8 +459,11 @@ async def ws_convert(ws: WebSocket):
             elif msg.get("bytes"):
                 chunk = np.frombuffer(msg["bytes"], dtype=np.int16).astype(np.float32) / 32768.0
                 pending = np.concatenate([pending, chunk])
+                # Drop stale backlog on slow CPU so latency & CPU load never spiral out of control
+                if len(pending) > block_len * 2:
+                    pending = pending[-block_len:]
 
-                while len(pending) >= block_len:
+                if len(pending) >= block_len:
                     blk = pending[:block_len]
                     pending = pending[block_len:]
                     window = np.concatenate([history, blk])

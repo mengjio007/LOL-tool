@@ -61,6 +61,15 @@ type Manager struct {
 	customURL    string
 	port         int
 	emitProgress func(InstallProgress)
+
+	hwOnce         sync.Once
+	cachedGPU      string
+	cachedHasNV    bool
+	cachedRecDev   string
+	cachedSysPy    string
+	cachedPyFound  bool
+	cachedSizeMB   float64
+	cachedSizeAt   time.Time
 }
 
 func NewManager(onProgress func(InstallProgress)) *Manager {
@@ -207,8 +216,12 @@ func (m *Manager) isInstalling() bool {
 // GetStatus returns full hardware, install, and runtime status of the optional AI Voice Plugin.
 func (m *Manager) GetStatus() PluginStatus {
 	dir, _ := PluginDir()
-	gpu, hasNV, rec := DetectGPU()
-	sysPy, pyFound := findSystemPython()
+	m.hwOnce.Do(func() {
+		m.cachedGPU, m.cachedHasNV, m.cachedRecDev = DetectGPU()
+		m.cachedSysPy, m.cachedPyFound = findSystemPython()
+	})
+	gpu, hasNV, rec := m.cachedGPU, m.cachedHasNV, m.cachedRecDev
+	sysPy, pyFound := m.cachedSysPy, m.cachedPyFound
 	voices, _ := m.ListRefVoices()
 
 	installed := false
@@ -224,11 +237,19 @@ func (m *Manager) GetStatus() PluginStatus {
 	m.mu.Lock()
 	installing := m.installing
 	lastErr := m.lastError
+	sizeMB := m.cachedSizeMB
+	needSizeRefresh := installed && (sizeMB <= 0 || time.Since(m.cachedSizeAt) > 60*time.Second)
 	m.mu.Unlock()
 
-	sizeMB := 0.0
-	if installed {
-		sizeMB = dirSizeMB(dir)
+	if needSizeRefresh {
+		computed := dirSizeMB(dir)
+		m.mu.Lock()
+		m.cachedSizeMB = computed
+		m.cachedSizeAt = time.Now()
+		sizeMB = computed
+		m.mu.Unlock()
+	} else if !installed {
+		sizeMB = 0
 	}
 
 	return PluginStatus{
