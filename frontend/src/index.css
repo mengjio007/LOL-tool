@@ -2,6 +2,32 @@
 
 @layer base {
   /* ========================================================
+     Default :root = 太空深灰 (Titanium Studio) — MUST appear first so [data-theme="*"] overrides it!
+     ======================================================== */
+  :root {
+    --theme-bg: #16181d;
+    --theme-header-bg: #111318;
+    --theme-nav-bg: #111318;
+    --theme-tab-pill-bg: #0e1014;
+    --theme-card-bg: #1d2027;
+    --theme-card-hover: #232731;
+    --theme-dropdown-bg: #1c1f26;
+    --theme-text: #f3f5f8;
+    --theme-primary: #3b82f6;
+    --theme-primary-hover: #60a5fa;
+    --theme-secondary: #38bdf8;
+    --theme-border: rgba(255, 255, 255, 0.075);
+    --theme-border-highlight: rgba(255, 255, 255, 0.16);
+    --theme-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+    --theme-tab-active-bg: rgba(255, 255, 255, 0.09);
+    --theme-tab-active-text: #ffffff;
+    --theme-tab-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.25);
+    --orb-color-1: transparent;
+    --orb-color-2: transparent;
+    --orb-color-3: transparent;
+  }
+
+  /* ========================================================
      Theme 1: 🏆 官方海克斯黑金 (Hextech Black & Gold)
      ======================================================== */
   [data-theme="hextech"] {
@@ -225,7 +251,6 @@
      Theme 8: ⚙️ 钛空灰 (Titanium Studio - Linear / Raycast 级微对比深灰阶梯)
      侧边栏最深 (#111318) -> 画布 (#16181d) -> 卡片 (#1d2027) -> 悬停 (#232731)
      ======================================================== */
-  :root,
   [data-theme="titanium"] {
     --theme-bg: #16181d;
     --theme-header-bg: #111318;
