@@ -602,7 +602,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               )}
 
               {voiceMode === 'models' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {voiceModels.map((m) => {
                     const active = m.installed && selectedModelFile === m.fileName;
                     const isDownloading = downloadingModelId === m.id;
@@ -615,7 +615,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                           setPitchShift(m.defaultPitch);
                           getClient().updateParams({ modelFile: m.fileName, pitchShift: m.defaultPitch });
                         }}
-                        className={`p-3 rounded-xl border space-y-2 transition-all group ${
+                        className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-all group ${
                           active
                             ? 'bg-[var(--theme-primary)]/18 border-[var(--theme-primary)] text-white cursor-pointer'
                             : m.installed
@@ -623,75 +623,82 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                             : 'bg-white/[0.02] border-white/[0.07] text-slate-300'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-base">{m.emoji || '🎙️'}</span>
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold truncate">{m.name}</div>
-                              <div className="text-[10px] text-slate-400 font-mono">
-                                {m.sizeMb > 0 ? `${m.sizeMb.toFixed(0)} MB` : '.pth'} · 推荐{' '}
-                                {m.defaultPitch > 0 ? `+${m.defaultPitch}` : m.defaultPitch}st
-                              </div>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-lg leading-none shrink-0">{m.emoji || '🎙️'}</span>
+                              <span className="text-[13px] font-semibold text-white whitespace-nowrap">{m.name}</span>
                             </div>
+                            {m.installed && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">
+                                  {active ? '使用中' : '已就绪'}
+                                </span>
+                                <button
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    const next = await WailsBridge.deleteVoiceModel(m.fileName, manifestUrl);
+                                    setVoiceModels(next);
+                                    if (selectedModelFile === m.fileName) setSelectedModelFile('');
+                                  }}
+                                  className="p-1 rounded text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer"
+                                  title="删除模型"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          {m.installed ? (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">
-                                {active ? '使用中' : '已就绪'}
-                              </span>
+                          <div className="text-[11px] text-slate-400 leading-relaxed">{m.description}</div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                          <span className="text-[10.5px] text-slate-400 font-mono">
+                            {m.sizeMb > 0 ? `${m.sizeMb.toFixed(0)} MB` : '.pth'} · 推荐{' '}
+                            {m.defaultPitch > 0 ? `+${m.defaultPitch}` : m.defaultPitch}st
+                          </span>
+                          {!m.installed && (
+                            m.downloadUrl ? (
+                              <button
+                                disabled={downloadingModelId !== null}
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  setDownloadingModelId(m.id);
+                                  setErrorMsg(null);
+                                  try {
+                                    await WailsBridge.downloadVoiceModel(m.id, m.downloadUrl, m.fileName);
+                                    const next = await WailsBridge.listVoiceModels(manifestUrl);
+                                    setVoiceModels(next);
+                                    setSelectedModelFile(m.fileName);
+                                    setPitchShift(m.defaultPitch);
+                                    getClient().updateParams({ modelFile: m.fileName, pitchShift: m.defaultPitch });
+                                  } catch (err: any) {
+                                    setErrorMsg(String(err?.message || err));
+                                  } finally {
+                                    setDownloadingModelId(null);
+                                    setModelProgress(null);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-md bg-[var(--theme-primary)] hover:brightness-110 disabled:opacity-50 text-white text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                              >
+                                <Download className="w-3 h-3" />
+                                <span>{isDownloading ? `${modelProgress?.percent ?? 0}%` : '一键下载'}</span>
+                              </button>
+                            ) : (
                               <button
                                 onClick={async (e) => {
                                   e.stopPropagation();
-                                  const next = await WailsBridge.deleteVoiceModel(m.fileName, manifestUrl);
-                                  setVoiceModels(next);
-                                  if (selectedModelFile === m.fileName) setSelectedModelFile('');
+                                  const list = await WailsBridge.importLocalVoiceModels(manifestUrl);
+                                  setVoiceModels(list);
                                 }}
-                                className="p-1 rounded text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer"
-                                title="删除模型"
+                                className="px-2.5 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px] shrink-0 cursor-pointer"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                导入 .pth
                               </button>
-                            </div>
-                          ) : m.downloadUrl ? (
-                            <button
-                              disabled={downloadingModelId !== null}
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                setDownloadingModelId(m.id);
-                                setErrorMsg(null);
-                                try {
-                                  await WailsBridge.downloadVoiceModel(m.id, m.downloadUrl, m.fileName);
-                                  const next = await WailsBridge.listVoiceModels(manifestUrl);
-                                  setVoiceModels(next);
-                                  setSelectedModelFile(m.fileName);
-                                  setPitchShift(m.defaultPitch);
-                                  getClient().updateParams({ modelFile: m.fileName, pitchShift: m.defaultPitch });
-                                } catch (err: any) {
-                                  setErrorMsg(String(err?.message || err));
-                                } finally {
-                                  setDownloadingModelId(null);
-                                  setModelProgress(null);
-                                }
-                              }}
-                              className="px-2 py-1 rounded-md bg-[var(--theme-primary)] hover:brightness-110 disabled:opacity-50 text-white text-[10px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                            >
-                              <Download className="w-3 h-3" />
-                              <span>{isDownloading ? `${modelProgress?.percent ?? 0}%` : '下载'}</span>
-                            </button>
-                          ) : (
-                            <button
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                const list = await WailsBridge.importLocalVoiceModels(manifestUrl);
-                                setVoiceModels(list);
-                              }}
-                              className="px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[10px] shrink-0 cursor-pointer"
-                            >
-                              导入 .pth
-                            </button>
+                            )
                           )}
                         </div>
-                        <div className="text-[10.5px] text-slate-400 leading-snug">{m.description}</div>
+
                         {isDownloading && modelProgress && (
                           <div className="space-y-1">
                             <div className="h-1 rounded-full bg-white/10 overflow-hidden">

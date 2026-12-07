@@ -1,6 +1,7 @@
 package voiceplugin
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,9 @@ import (
 	"strings"
 	"time"
 )
+
+// DefaultModelManifestURL points to the user's GitCode models/models.json (editable anytime without rebuilding!)
+const DefaultModelManifestURL = "https://api.gitcode.com/api/v5/repos/mengjio007/lol-tool/contents/models/models.json?ref=main"
 
 // VoiceModelInfo describes a pretrained RVC .pth voice model (either from cloud catalog or locally imported).
 type VoiceModelInfo struct {
@@ -35,8 +39,18 @@ type ModelDownloadProgress struct {
 	Detail  string `json:"detail"`
 }
 
-// BuiltInModelCatalog provides default curated voice slots (users can attach a remote models.json URL or import local .pth files).
+// BuiltInModelCatalog provides default curated voice slots (synced with GitCode models/models.json).
 var BuiltInModelCatalog = []VoiceModelInfo{
+	{
+		ID:           "lanyangyang",
+		Name:         "懒羊羊",
+		Emoji:        "🐏",
+		Category:     "anime",
+		Description:  "经典软萌懒羊羊童声，开黑整活首选，推荐 +12 半音",
+		DefaultPitch: 12,
+		FileName:     "lanyangyang.pth",
+		SizeMB:       53,
+	},
 	{
 		ID:           "sweet-girl",
 		Name:         "清甜少女",
@@ -116,12 +130,14 @@ func (m *Manager) ListVoiceModels(manifestURL string) ([]VoiceModelInfo, error) 
 		}
 	}
 
-	// Start with remote manifest if provided, else built-in catalog
+	// Start with remote manifest (defaulting to GitCode models/models.json), falling back to built-in catalog
 	catalog := make([]VoiceModelInfo, 0, len(BuiltInModelCatalog))
-	if u := strings.TrimSpace(manifestURL); u != "" {
-		if remote, err := fetchRemoteModelManifest(u); err == nil && len(remote) > 0 {
-			catalog = append(catalog, remote...)
-		}
+	u := strings.TrimSpace(manifestURL)
+	if u == "" {
+		u = DefaultModelManifestURL
+	}
+	if remote, err := fetchRemoteModelManifest(u); err == nil && len(remote) > 0 {
+		catalog = append(catalog, remote...)
 	}
 	if len(catalog) == 0 {
 		catalog = append(catalog, BuiltInModelCatalog...)
@@ -185,6 +201,18 @@ func fetchRemoteModelManifest(manifestURL string) ([]VoiceModelInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Support GitCode OpenAPI v5 contents response ({encoding:"base64", content:"..."})
+	var gitcodeResp struct {
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := json.Unmarshal(body, &gitcodeResp); err == nil && gitcodeResp.Encoding == "base64" && gitcodeResp.Content != "" {
+		clean := strings.ReplaceAll(strings.ReplaceAll(gitcodeResp.Content, "\n", ""), "\r", "")
+		if decoded, err2 := base64.StdEncoding.DecodeString(clean); err2 == nil {
+			body = decoded
+		}
+	}
+
 	// Accept either a raw JSON array or {"models": [...]}
 	var direct []VoiceModelInfo
 	if err := json.Unmarshal(body, &direct); err == nil && len(direct) > 0 {

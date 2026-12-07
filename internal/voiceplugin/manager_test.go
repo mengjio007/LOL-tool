@@ -62,11 +62,11 @@ func TestVoiceModelStoreLifecycle(t *testing.T) {
 	}
 	found := false
 	for _, m := range models {
-		if m.FileName == "lanyangyang.pth" && m.Installed && m.IsCustom {
+		if m.FileName == "lanyangyang.pth" && m.Installed && m.Name == "懒羊羊" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("imported custom .pth model not found: %+v", models)
+		t.Fatalf("imported lanyangyang.pth model not matched in catalog: %+v", models)
 	}
 }
