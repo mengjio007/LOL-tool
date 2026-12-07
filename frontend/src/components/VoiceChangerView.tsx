@@ -103,16 +103,18 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         WailsBridge.listSoundboardClips(),
         WailsBridge.listVoiceModels(manifestUrl),
       ]);
-      setPluginStatus(st);
-      setVbStatus(vb);
-      setClips(sb);
-      setVoiceModels(models);
-      const firstInstalledModel = models.find((m) => m.installed);
+      setPluginStatus(st || null);
+      setVbStatus(vb || { installed: false, deviceId: -1, deviceName: '' });
+      setClips(Array.isArray(sb) ? sb : []);
+      const safeModels = Array.isArray(models) ? models : [];
+      setVoiceModels(safeModels);
+      const firstInstalledModel = safeModels.find((m) => m.installed);
       if (firstInstalledModel && !selectedModelFile) {
         setSelectedModelFile(firstInstalledModel.fileName);
       }
-      if (st.refVoices.length > 0 && !selectedRefVoice) {
-        setSelectedRefVoice(st.refVoices[0].fileName);
+      const safeRefs = Array.isArray(st?.refVoices) ? st.refVoices : [];
+      if (safeRefs.length > 0 && !selectedRefVoice) {
+        setSelectedRefVoice(safeRefs[0].fileName);
       }
       if (vb.installed) {
         const wsUrl = await WailsBridge.startVBCablePCMBridge().catch(() => '');
@@ -310,7 +312,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 <span>{isEn ? 'Papagei-Style AI Voice Plugin (Zero-Shot)' : 'AI 实时变声插件（Papagei 免训练架构）'}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-300 font-mono">
                   {installed
-                    ? `${pluginStatus?.installSizeMb.toFixed(0)} MB · ${pluginStatus?.running ? pluginStatus?.backend || '运行中' : '已安装'}`
+                    ? `${(pluginStatus?.installSizeMb ?? 0).toFixed(0)} MB · ${pluginStatus?.running ? pluginStatus?.backend || '运行中' : '已安装'}`
                     : isEn
                     ? 'On-Demand Plugin · 0 MB Core Bloat'
                     : '按需下载 · 主程序零体积负担'}
@@ -654,8 +656,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
                         <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                           <span className="text-[10.5px] text-slate-400 font-mono">
-                            {m.sizeMb > 0 ? `${m.sizeMb.toFixed(0)} MB` : '.pth'} · 推荐{' '}
-                            {m.defaultPitch > 0 ? `+${m.defaultPitch}` : m.defaultPitch}st
+                            {(m.sizeMb ?? 0) > 0 ? `${(m.sizeMb ?? 0).toFixed(0)} MB` : '.pth'} · 推荐{' '}
+                            {(m.defaultPitch ?? 0) > 0 ? `+${m.defaultPitch}` : m.defaultPitch ?? 0}st
                           </span>
                           {!m.installed && (
                             m.downloadUrl ? (

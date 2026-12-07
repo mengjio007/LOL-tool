@@ -63,6 +63,10 @@ func TestVoiceModelStoreLifecycle(t *testing.T) {
 	found := false
 	for _, m := range models {
 		if m.FileName == "lanyangyang.pth" && m.Installed && m.Name == "懒羊羊" {
+			t.Logf("Lanyangyang catalog entry: downloadUrl=%q sizeMb=%.1f", m.DownloadURL, m.SizeMB)
+			if m.DownloadURL == "" {
+				t.Fatalf("expected non-empty downloadUrl for lanyangyang from GitCode catalog")
+			}
 			found = true
 		}
 	}

@@ -39,7 +39,8 @@ type ModelDownloadProgress struct {
 	Detail  string `json:"detail"`
 }
 
-// BuiltInModelCatalog provides default curated voice slots (synced with GitCode models/models.json).
+// BuiltInModelCatalog provides default curated voice slots with verified hf-mirror direct .pth URLs
+// (also dynamically overridden by GitCode models/models.json when reachable).
 var BuiltInModelCatalog = []VoiceModelInfo{
 	{
 		ID:           "lanyangyang",
@@ -49,47 +50,63 @@ var BuiltInModelCatalog = []VoiceModelInfo{
 		Description:  "经典软萌懒羊羊童声，开黑整活首选，推荐 +12 半音",
 		DefaultPitch: 12,
 		FileName:     "lanyangyang.pth",
-		SizeMB:       53,
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E5%8D%A1%E9%80%9A-%E6%87%92%E7%BE%8A%E7%BE%8A.pth",
+		SizeMB:       54.9,
+	},
+	{
+		ID:           "manbo",
+		Name:         "卡通曼波",
+		Emoji:        "🎵",
+		Category:     "anime",
+		Description:  "魔性可爱曼波卡通音色，开黑整活自带笑点",
+		DefaultPitch: 12,
+		FileName:     "manbo.pth",
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E5%8D%A1%E9%80%9A-%E6%9B%BC%E6%B3%A2.pth",
+		SizeMB:       52.7,
 	},
 	{
 		ID:           "sweet-girl",
 		Name:         "清甜少女",
 		Emoji:        "🌸",
 		Category:     "female",
-		Description:  "自然甜美少女声线，男变女推荐 +12 半音",
+		Description:  "云儿青春自然甜美少女声线，男变女推荐 +12 半音",
 		DefaultPitch: 12,
 		FileName:     "sweet_girl.pth",
-		SizeMB:       52,
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E5%A5%B3%E5%A3%B0-%E4%BA%91%E5%84%BF%E9%9D%92%E6%98%A5.pth",
+		SizeMB:       54.9,
 	},
 	{
 		ID:           "gentle-lady",
 		Name:         "温柔御姐",
 		Emoji:        "👩",
 		Category:     "female",
-		Description:  "成熟优雅知性女声，男变女推荐 +10 半音",
+		Description:  "雅琳御姐成熟知性女声，男变女推荐 +10 半音",
 		DefaultPitch: 10,
 		FileName:     "gentle_lady.pth",
-		SizeMB:       54,
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E5%A5%B3%E5%A3%B0-%E9%9B%85%E7%90%B3%E5%BE%A1%E5%A7%90.pth",
+		SizeMB:       54.9,
 	},
 	{
 		ID:           "anime-cute",
-		Name:         "元气二次元",
+		Name:         "元气学姐",
 		Emoji:        "🎀",
-		Category:     "anime",
-		Description:  "活泼清亮动漫萌音，适合开黑整活",
+		Category:     "female",
+		Description:  "清亮自然校园学姐声线，男变女推荐 +12 半音",
 		DefaultPitch: 12,
-		FileName:     "anime_cute.pth",
-		SizeMB:       48,
+		FileName:     "xuejie.pth",
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E5%A5%B3%E5%A3%B0-%E5%AD%A6%E5%A7%90.pth",
+		SizeMB:       52.7,
 	},
 	{
 		ID:           "deep-uncle",
-		Name:         "磁性大叔",
+		Name:         "磁性烟嗓",
 		Emoji:        "🧔",
 		Category:     "male",
-		Description:  "低沉浑厚电台男低音，推荐 -6 半音",
+		Description:  "低沉浑厚烟嗓男声，推荐 -6 半音",
 		DefaultPitch: -6,
-		FileName:     "deep_uncle.pth",
-		SizeMB:       50,
+		FileName:     "yansang.pth",
+		DownloadURL:  "https://hf-mirror.com/chaye741/RVC-Voice-Models/resolve/main/weights/%E7%94%B7%E5%A3%B0-%E7%83%9F%E5%97%93.pth",
+		SizeMB:       52.5,
 	},
 }
 

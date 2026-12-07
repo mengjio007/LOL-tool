@@ -89,6 +89,7 @@ import { InGameMiniBar } from './components/InGameMiniBar';
 import { DeathVideoOverlay } from './components/DeathVideoOverlay';
 import { FriendsChatView } from './components/FriendsChatView';
 import { VoiceChangerView } from './components/VoiceChangerView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { HubOverviewView } from './components/games/HubOverviewView';
 import { SingleplayerHubView } from './components/games/SingleplayerHubView';
 import { PubgView } from './components/games/PubgView';
@@ -1560,7 +1561,9 @@ export default function App() {
         <div ref={mainContentRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
           {/* Persistent Real-Time Voice Changer (mounted outside key={activeTab} so live voice & settings NEVER reset on tab switches!) */}
           <div className={activeTab === 'voice' ? 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in' : 'hidden'}>
-            <VoiceChangerView lang={lang} onActiveChange={setIsVoiceLive} />
+            <ErrorBoundary fallbackTitle="实时变声器模块异常">
+              <VoiceChangerView lang={lang} onActiveChange={setIsVoiceLive} />
+            </ErrorBoundary>
           </div>
 
           <div key={activeTab} className={activeTab === 'voice' ? 'hidden' : 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in'}>
