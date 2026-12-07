@@ -350,7 +350,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               {isEn ? 'Install Optional AI Voice Engine (Zero-Training Seed-VC)' : '按需安装 AI 变声扩展插件（免训练 · 3~10 秒音频克隆音色）'}
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              为了保持主程序轻巧（不给不玩变声器的用户增加几百 MB 负担），AI 变声推理引擎与虚拟声卡均采用**独立插件化按需安装**，安装目录位于{' '}
+              为了保持主程序轻巧（不给不玩变声器的用户增加几百 MB 负担），AI 变声推理引擎与虚拟声卡均采用
+              <strong className="text-slate-200">独立插件化按需安装</strong>，安装目录位于{' '}
               <code className="text-slate-300 font-mono">%APPDATA%\lol-helper\plugins\ai-voice</code>，随时可一键卸载释放全部空间。
             </p>
           </div>
@@ -408,8 +409,8 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               </button>
               <span className="text-[11px] text-slate-400">
                 {pluginStatus?.pythonFound
-                  ? `已检测到 Python 环境，将自动在插件目录创建独立 venv`
-                  : `未检测到本机 Python，请先安装 Python 3.10+ 或使用便携插件包 (.zip)`}
+                  ? `已检测到本机 Python，将创建独立隔离 venv`
+                  : `无需预先安装 Python，将自动从国内高速镜像拉取 11MB 独立便携环境`}
               </span>
             </div>
 

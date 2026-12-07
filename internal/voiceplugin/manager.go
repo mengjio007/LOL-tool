@@ -120,7 +120,17 @@ func DetectGPU() (gpuName string, hasNvidia bool, recommended string) {
 func findSystemPython() (string, bool) {
 	candidates := []string{"python", "python3", "py"}
 	for _, c := range candidates {
-		if p, err := exec.LookPath(c); err == nil {
+		p, err := exec.LookPath(c)
+		if err != nil {
+			continue
+		}
+		// Skip Windows 11 Microsoft Store fake stub (exits with 9009)
+		if strings.Contains(strings.ToLower(p), "windowsapps") {
+			continue
+		}
+		chk := exec.Command(p, "--version")
+		chk.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		if out, err := chk.CombinedOutput(); err == nil && strings.Contains(strings.ToLower(string(out)), "python 3.") {
 			return p, true
 		}
 	}
@@ -283,30 +293,34 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		return nil
 	}
 
-	// Default: isolated local Python venv installation (zero impact on main binary!)
-	sysPy, ok := findSystemPython()
-	if !ok {
-		err := fmt.Errorf("未检测到系统 Python 环境：请安装 Python 3.10+ 或填入便携插件包 (.zip) 下载地址")
-		m.setErr(err)
-		return err
-	}
-
-	venvDir := filepath.Join(dir, "venv")
-	venvPy := filepath.Join(venvDir, "Scripts", "python.exe")
-	if _, err := os.Stat(venvPy); err != nil {
-		m.report("创建隔离运行环境", 25, "正在创建独立 Python 虚拟环境...")
-		cmd := exec.Command(sysPy, "-m", "venv", venvDir)
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			wrapped := fmt.Errorf("创建虚拟环境失败: %v (%s)", err, strings.TrimSpace(string(out)))
-			m.setErr(wrapped)
-			return wrapped
+	// Choose runtime Python: use verified real system Python venv, OR auto-download 11MB official portable Python 3.11!
+	var runtimePy string
+	if sysPy, ok := findSystemPython(); ok {
+		venvDir := filepath.Join(dir, "venv")
+		venvPy := filepath.Join(venvDir, "Scripts", "python.exe")
+		if _, err := os.Stat(venvPy); err != nil {
+			m.report("创建隔离运行环境", 25, "正在创建独立 Python 虚拟环境...")
+			cmd := exec.Command(sysPy, "-m", "venv", venvDir)
+			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				wrapped := fmt.Errorf("创建虚拟环境失败: %v (%s)", err, strings.TrimSpace(string(out)))
+				m.setErr(wrapped)
+				return wrapped
+			}
+		}
+		runtimePy = venvPy
+	} else {
+		var err error
+		runtimePy, err = m.bootstrapPortablePython(filepath.Join(dir, "runtime"))
+		if err != nil {
+			m.setErr(err)
+			return err
 		}
 	}
 
-	m.report("安装核心音频推理依赖", 55, "通过国内清华镜像源安装 FastAPI / WebSockets / NumPy...")
-	pipCmd := exec.Command(venvPy, "-m", "pip", "install", "-r", reqPath,
-		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--quiet")
+	m.report("安装核心音频推理依赖", 60, "通过国内清华镜像源安装 FastAPI / WebSockets / NumPy...")
+	pipCmd := exec.Command(runtimePy, "-m", "pip", "install", "-r", reqPath,
+		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
 	pipCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if out, err := pipCmd.CombinedOutput(); err != nil {
 		wrapped := fmt.Errorf("安装核心依赖失败: %v (%s)", err, strings.TrimSpace(string(out)))
@@ -315,21 +329,142 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 	}
 
 	if installSeedVC {
-		m.report("安装 Seed-VC 零样本 AI 模型依赖", 80, "正在安装 PyTorch / Seed-VC 零样本组件（首次较大请耐心等待）...")
+		m.report("安装 Seed-VC 零样本 AI 模型依赖", 82, "正在安装 PyTorch / Seed-VC 零样本组件（首次较大请耐心等待）...")
 		_, hasNV, _ := DetectGPU()
-		torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--quiet"}
+		torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--quiet"}
 		if hasNV {
 			torchArgs = append(torchArgs, "--index-url", "https://download.pytorch.org/whl/cu121")
 		} else {
 			torchArgs = append(torchArgs, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple")
 		}
-		tCmd := exec.Command(venvPy, torchArgs...)
+		tCmd := exec.Command(runtimePy, torchArgs...)
 		tCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		_ = tCmd.Run() // Non-fatal: plugin still works in lightweight mode even if PyTorch download is skipped/offline
+		_ = tCmd.Run()
 	}
 
 	m.report("安装完成", 100, "AI 变声插件安装成功！导入 3~10 秒参考音频即可免训练实时换声")
 	return nil
+}
+
+func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
+	pyExe := filepath.Join(runtimeDir, "python.exe")
+	pipCheck := exec.Command(pyExe, "-m", "pip", "--version")
+	pipCheck.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if _, err := os.Stat(pyExe); err == nil {
+		if err2 := pipCheck.Run(); err2 == nil {
+			return pyExe, nil
+		}
+	}
+
+	if err := os.MkdirAll(runtimeDir, 0755); err != nil {
+		return "", err
+	}
+
+	mirrors := []string{
+		"https://mirrors.huaweicloud.com/python/3.11.9/python-3.11.9-embed-amd64.zip",
+		"https://registry.npmmirror.com/-/binary/python/3.11.9/python-3.11.9-embed-amd64.zip",
+		"https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+	}
+
+	m.report("下载独立便携运行环境 (11 MB)", 22, "本机未安装 Python，正在从国内高速镜像拉取独立便携 Python 3.11...")
+	client := &http.Client{Timeout: 90 * time.Second}
+	var zipBytes []byte
+	var lastErr error
+	for _, u := range mirrors {
+		resp, err := client.Get(u)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		b, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr == nil && resp.StatusCode == http.StatusOK && len(b) > 5*1024*1024 {
+			zipBytes = b
+			lastErr = nil
+			break
+		}
+		lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if len(zipBytes) == 0 {
+		return "", fmt.Errorf("下载便携 Python 3.11 失败: %v", lastErr)
+	}
+
+	m.report("解压便携运行环境", 35, "正在解压到独立插件目录...")
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		return "", fmt.Errorf("便携 Python 压缩包损坏: %w", err)
+	}
+	cleanRoot := filepath.Clean(runtimeDir) + string(os.PathSeparator)
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		dst := filepath.Join(runtimeDir, filepath.FromSlash(f.Name))
+		if !strings.HasPrefix(filepath.Clean(dst), cleanRoot) {
+			continue
+		}
+		_ = os.MkdirAll(filepath.Dir(dst), 0755)
+		rc, err := f.Open()
+		if err != nil {
+			return "", err
+		}
+		out, err := os.Create(dst)
+		if err != nil {
+			rc.Close()
+			return "", err
+		}
+		_, copyErr := io.Copy(out, rc)
+		out.Close()
+		rc.Close()
+		if copyErr != nil {
+			return "", copyErr
+		}
+	}
+
+	// Enable site-packages in python311._pth
+	pthPath := filepath.Join(runtimeDir, "python311._pth")
+	if pthBytes, err := os.ReadFile(pthPath); err == nil {
+		updated := strings.ReplaceAll(string(pthBytes), "#import site", "import site")
+		_ = os.WriteFile(pthPath, []byte(updated), 0644)
+	}
+
+	// Download and run get-pip.py
+	m.report("初始化 pip 包管理器", 45, "正在初始化便携环境包管理器...")
+	pipUrls := []string{
+		"https://bootstrap.pypa.io/get-pip.py",
+		"https://mirrors.aliyun.com/pypi/get-pip.py",
+	}
+	var getPipBytes []byte
+	for _, u := range pipUrls {
+		resp, err := client.Get(u)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		b, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr == nil && resp.StatusCode == http.StatusOK && len(b) > 100*1024 {
+			getPipBytes = b
+			lastErr = nil
+			break
+		}
+		lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if len(getPipBytes) == 0 {
+		return "", fmt.Errorf("下载 get-pip.py 失败: %v", lastErr)
+	}
+	getPipPath := filepath.Join(runtimeDir, "get-pip.py")
+	if err := os.WriteFile(getPipPath, getPipBytes, 0644); err != nil {
+		return "", err
+	}
+	cmd := exec.Command(pyExe, getPipPath, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
+	cmd.Dir = runtimeDir
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("初始化 pip 失败: %v (%s)", err, strings.TrimSpace(string(out)))
+	}
+	_ = os.Remove(getPipPath)
+	return pyExe, nil
 }
 
 func (m *Manager) installFromZip(src, targetDir string) error {
