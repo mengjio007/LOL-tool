@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -349,15 +350,183 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		return wrapped
 	}
 
-	m.report("安装 RVC 模型合成器", 90, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
+	m.report("安装 RVC 模型合成器", 84, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
 	rvcCmd := exec.Command(runtimePy, "-m", "pip", "install", "inferrvc", "--no-deps",
 		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
 	rvcCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = rvcCmd.Run()
 
+	// Pre-download ContentVec base weights (361 MB) in parallel during install so first mic start is instant!
+	if err := m.ensureContentVecAssets(dir); err != nil {
+		// Non-fatal: sidecar also has built-in auto-download fallback on startup
+		m.report("底座稍后自动补齐", 97, fmt.Sprintf("ContentVec 底座将在首次开启变声时自动补齐 (%v)", err))
+	}
+
 	_ = os.WriteFile(filepath.Join(dir, ".installed"), []byte(time.Now().Format(time.RFC3339)), 0644)
-	m.report("安装完成", 100, "AI 变声插件安装成功！导入 3~10 秒参考音频即可免训练实时换声")
+	m.report("安装完成", 100, "AI 变声插件安装成功！一键下载预设 .pth 音色后即可开麦变声")
 	return nil
+}
+
+// ensureContentVecAssets downloads lengyue233/content-vec-best (config.json + pytorch_model.bin)
+// from hf-mirror using parallel HTTP Range requests so end users get true one-click readiness.
+func (m *Manager) ensureContentVecAssets(pluginDir string) error {
+	hubertDir := filepath.Join(pluginDir, "assets", "content-vec-best")
+	if err := os.MkdirAll(hubertDir, 0755); err != nil {
+		return err
+	}
+	cfgDst := filepath.Join(hubertDir, "config.json")
+	binDst := filepath.Join(hubertDir, "pytorch_model.bin")
+
+	const cfgURL = "https://hf-mirror.com/lengyue233/content-vec-best/resolve/main/config.json"
+	const binURL = "https://hf-mirror.com/lengyue233/content-vec-best/resolve/main/pytorch_model.bin"
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	if fi, err := os.Stat(cfgDst); err != nil || fi.Size() < 100 {
+		m.report("拉取 ContentVec 配置文件", 86, "正在从国内 hf-mirror 下载声学底座配置...")
+		resp, err := client.Get(cfgURL)
+		if err != nil {
+			return err
+		}
+		b, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil || resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("下载 config.json 失败 (HTTP %d)", resp.StatusCode)
+		}
+		if err := os.WriteFile(cfgDst, b, 0644); err != nil {
+			return err
+		}
+	}
+
+	if fi, err := os.Stat(binDst); err == nil && fi.Size() > 300*1024*1024 {
+		m.report("ContentVec 底座已就绪", 98, "已检测到本地 ContentVec 声学底座缓存")
+		return nil
+	}
+
+	m.report("并行下载 ContentVec 声学底座 (361 MB)", 88, "正在从国内 hf-mirror 12 线程并发拉取 RVC 声学底座...")
+	headReq, _ := http.NewRequest(http.MethodHead, binURL, nil)
+	headResp, err := client.Do(headReq)
+	if err != nil {
+		return err
+	}
+	finalURL := headResp.Request.URL.String()
+	total := headResp.ContentLength
+	acceptRanges := strings.Contains(strings.ToLower(headResp.Header.Get("Accept-Ranges")), "bytes")
+	headResp.Body.Close()
+
+	partPath := binDst + ".part"
+	if total <= 0 || !acceptRanges {
+		dlClient := &http.Client{Timeout: 20 * time.Minute}
+		resp, err := dlClient.Get(finalURL)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		out, err := os.Create(partPath)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(out, resp.Body)
+		out.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return os.Rename(partPath, binDst)
+	}
+
+	outFile, err := os.OpenFile(partPath, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	if err := outFile.Truncate(total); err != nil {
+		outFile.Close()
+		return err
+	}
+	outFile.Close()
+
+	const workers = 12
+	chunkSize := (total + workers - 1) / workers
+	var downloaded int64
+	var wg sync.WaitGroup
+	var firstErr error
+	var errOnce sync.Once
+	dlClient := &http.Client{Timeout: 10 * time.Minute}
+
+	for i := 0; i < workers; i++ {
+		start := int64(i) * chunkSize
+		end := start + chunkSize - 1
+		if start >= total {
+			break
+		}
+		if end >= total {
+			end = total - 1
+		}
+		wg.Add(1)
+		go func(s, e int64) {
+			defer wg.Done()
+			for attempt := 0; attempt < 4; attempt++ {
+				req, _ := http.NewRequest(http.MethodGet, finalURL, nil)
+				req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", s, e))
+				resp, err := dlClient.Do(req)
+				if err != nil {
+					if attempt == 3 {
+						errOnce.Do(func() { firstErr = err })
+					}
+					time.Sleep(time.Second)
+					continue
+				}
+				f, err := os.OpenFile(partPath, os.O_RDWR, 0644)
+				if err != nil {
+					resp.Body.Close()
+					errOnce.Do(func() { firstErr = err })
+					return
+				}
+				buf := make([]byte, 128*1024)
+				pos := s
+				ok := true
+				for {
+					n, rerr := resp.Body.Read(buf)
+					if n > 0 {
+						if _, werr := f.WriteAt(buf[:n], pos); werr != nil {
+							ok = false
+							break
+						}
+						pos += int64(n)
+						cur := atomic.AddInt64(&downloaded, int64(n))
+						pct := 88 + int(cur*10/total)
+						if pct > 98 {
+							pct = 98
+						}
+						m.report("并行下载 ContentVec 声学底座 (361 MB)", pct,
+							fmt.Sprintf("已下载 %.1f / %.1f MB (%.0f%%)", float64(cur)/(1024*1024), float64(total)/(1024*1024), float64(cur)*100/float64(total)))
+					}
+					if rerr == io.EOF {
+						break
+					}
+					if rerr != nil {
+						ok = false
+						break
+					}
+				}
+				f.Close()
+				resp.Body.Close()
+				if ok {
+					return
+				}
+				if attempt == 3 {
+					errOnce.Do(func() { firstErr = fmt.Errorf("分片 %d-%d 下载失败", s, e) })
+				}
+				time.Sleep(time.Second)
+			}
+		}(start, end)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return os.Rename(partPath, binDst)
 }
 
 func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
