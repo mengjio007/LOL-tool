@@ -4,7 +4,7 @@ export const translations = {
   zh: {
     // Header
     appTitle: 'LOL 智能助手',
-    version: 'v2.1.0',
+    version: 'v2.3.0',
     alwaysOnTop: '窗口置顶',
     unpin: '取消置顶',
     minimize: '最小化',
@@ -318,7 +318,7 @@ export const translations = {
   en: {
     // Header
     appTitle: 'LOL Smart Assistant',
-    version: 'v2.1.0',
+    version: 'v2.3.0',
     alwaysOnTop: 'Always on Top',
     unpin: 'Unpin',
     minimize: 'Minimize',

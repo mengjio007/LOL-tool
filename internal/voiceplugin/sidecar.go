@@ -39,7 +39,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
-app = FastAPI(title="GameHub AI Voice Sidecar", version="2.2.4")
+app = FastAPI(title="GameHub AI Voice Sidecar", version="2.3.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

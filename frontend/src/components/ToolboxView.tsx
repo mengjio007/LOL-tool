@@ -150,7 +150,7 @@ export function ToolboxView({ lang }: ToolboxViewProps) {
   }, []);
 
   // --- 1. Crypto / Hash / Codec State ---
-  const [hashInput, setHashInput] = useState('Hello GameHub v2.2.0');
+  const [hashInput, setHashInput] = useState('Hello GameHub v2.3.0');
   const [hmacKey, setHmacKey] = useState('');
   const [hashes, setHashes] = useState<ToolboxHashResult>({
     md5Lower32: '',
@@ -254,7 +254,7 @@ export function ToolboxView({ lang }: ToolboxViewProps) {
 
   // --- 3. JSON Formatter State ---
   const [jsonText, setJsonText] = useState(
-    '{"app":"GameHub","version":"2.2.0","tools":["MD5","Unix","JSON","IP138"],"ok":true}'
+    '{"app":"GameHub","version":"2.3.0","tools":["MD5","Unix","JSON","IP138"],"ok":true}'
   );
   const [jsonIndent, setJsonIndent] = useState<2 | 4>(2);
   const [jsonStatus, setJsonStatus] = useState<{ ok: boolean; msg: string } | null>(null);

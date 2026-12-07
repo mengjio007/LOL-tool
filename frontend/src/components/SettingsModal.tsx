@@ -61,7 +61,7 @@ export function SettingsModal({
   initialTab = 'algoConfig',
   t,
   lang = 'zh',
-  appVersion = 'v2.1.2',
+  appVersion = 'v2.3.0',
   config,
   status,
   onUpdateConfig,
