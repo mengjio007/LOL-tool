@@ -264,7 +264,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     }
   };
 
-  const installed = Boolean(pluginStatus?.installed);
+  const installed = Boolean(pluginStatus?.installed) && !pluginStatus?.installing && busyAction !== 'install';
 
   return (
     <div className="space-y-4">

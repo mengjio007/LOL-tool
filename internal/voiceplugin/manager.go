@@ -197,6 +197,12 @@ func (m *Manager) probeHealth() (bool, string) {
 	return payload.OK, payload.Backend
 }
 
+func (m *Manager) isInstalling() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.installing
+}
+
 // GetStatus returns full hardware, install, and runtime status of the optional AI Voice Plugin.
 func (m *Manager) GetStatus() PluginStatus {
 	dir, _ := PluginDir()
@@ -205,10 +211,11 @@ func (m *Manager) GetStatus() PluginStatus {
 	voices, _ := m.ListRefVoices()
 
 	installed := false
-	if dir != "" {
+	if dir != "" && !m.isInstalling() {
 		_, scriptErr := os.Stat(m.serverScriptPath(dir))
+		_, markerErr := os.Stat(filepath.Join(dir, ".installed"))
 		pyExe := m.pluginPythonExe(dir)
-		installed = scriptErr == nil && pyExe != ""
+		installed = scriptErr == nil && markerErr == nil && pyExe != ""
 	}
 
 	running, backend := m.probeHealth()
@@ -342,6 +349,7 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		_ = tCmd.Run()
 	}
 
+	_ = os.WriteFile(filepath.Join(dir, ".installed"), []byte(time.Now().Format(time.RFC3339)), 0644)
 	m.report("安装完成", 100, "AI 变声插件安装成功！导入 3~10 秒参考音频即可免训练实时换声")
 	return nil
 }
