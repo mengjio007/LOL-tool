@@ -584,8 +584,8 @@ func (m *Manager) Start() error {
 	m.lastError = ""
 	m.mu.Unlock()
 
-	// Wait up to 8s for /health to become ready
-	deadline := time.Now().Add(8 * time.Second)
+	// Wait up to 25s for /health to become ready (cold PyTorch import on CPU can take ~10s)
+	deadline := time.Now().Add(25 * time.Second)
 	for time.Now().Before(deadline) {
 		if ok, _ := m.probeHealth(); ok {
 			return nil
