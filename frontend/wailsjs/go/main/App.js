@@ -74,6 +74,10 @@ export function DeleteSoundboardClip(arg1) {
   return window['go']['main']['App']['DeleteSoundboardClip'](arg1);
 }
 
+export function DeleteVoiceModel(arg1, arg2) {
+  return window['go']['main']['App']['DeleteVoiceModel'](arg1, arg2);
+}
+
 export function DeleteVoiceRefClip(arg1) {
   return window['go']['main']['App']['DeleteVoiceRefClip'](arg1);
 }
@@ -92,6 +96,10 @@ export function DetectPubgConfigPath() {
 
 export function DownloadAndApplyUpdate(arg1) {
   return window['go']['main']['App']['DownloadAndApplyUpdate'](arg1);
+}
+
+export function DownloadVoiceModel(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DownloadVoiceModel'](arg1, arg2, arg3);
 }
 
 export function FinishScreenshotSession() {
@@ -218,6 +226,10 @@ export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
 }
 
+export function ImportLocalVoiceModels(arg1) {
+  return window['go']['main']['App']['ImportLocalVoiceModels'](arg1);
+}
+
 export function ImportSoundboardClips() {
   return window['go']['main']['App']['ImportSoundboardClips']();
 }
@@ -252,6 +264,10 @@ export function ListRemoteArticles(arg1) {
 
 export function ListSoundboardClips() {
   return window['go']['main']['App']['ListSoundboardClips']();
+}
+
+export function ListVoiceModels(arg1) {
+  return window['go']['main']['App']['ListVoiceModels'](arg1);
 }
 
 export function MinimizeWindow() {

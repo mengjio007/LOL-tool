@@ -21,6 +21,27 @@ export interface VoicePluginStatus {
   lastError: string;
 }
 
+export interface VoiceModelInfo {
+  id: string;
+  name: string;
+  emoji: string;
+  category: string;
+  description: string;
+  defaultPitch: number;
+  fileName: string;
+  indexFileName: string;
+  downloadUrl: string;
+  sizeMb: number;
+  installed: boolean;
+  isCustom: boolean;
+}
+
+export interface VoiceModelDownloadProgress {
+  modelId: string;
+  percent: number;
+  detail: string;
+}
+
 export interface VoicePluginProgress {
   stage: string;
   percent: number;
@@ -678,6 +699,10 @@ declare global {
           ImportVoiceRefClips: () => Promise<VoiceRefClip[]>;
           DeleteVoiceRefClip: (fileName: string) => Promise<VoiceRefClip[]>;
           OpenVoicePluginDir: () => Promise<void>;
+          ListVoiceModels: (manifestURL: string) => Promise<VoiceModelInfo[]>;
+          DownloadVoiceModel: (modelID: string, downloadURL: string, fileName: string) => Promise<void>;
+          ImportLocalVoiceModels: (manifestURL: string) => Promise<VoiceModelInfo[]>;
+          DeleteVoiceModel: (fileName: string, manifestURL: string) => Promise<VoiceModelInfo[]>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1719,6 +1744,39 @@ export const WailsBridge = {
 
   onVoicePluginProgress(callback: (p: VoicePluginProgress) => void): () => void {
     return subscribeWailsEvent('voiceplugin:progress', (p: VoicePluginProgress) => {
+      if (p) callback(p);
+    });
+  },
+
+  async listVoiceModels(manifestURL = ''): Promise<VoiceModelInfo[]> {
+    if (window.go?.main?.App?.ListVoiceModels) {
+      return (await window.go.main.App.ListVoiceModels(manifestURL)) || [];
+    }
+    return [];
+  },
+
+  async downloadVoiceModel(modelID: string, downloadURL: string, fileName: string): Promise<void> {
+    if (window.go?.main?.App?.DownloadVoiceModel) {
+      await window.go.main.App.DownloadVoiceModel(modelID, downloadURL, fileName);
+    }
+  },
+
+  async importLocalVoiceModels(manifestURL = ''): Promise<VoiceModelInfo[]> {
+    if (window.go?.main?.App?.ImportLocalVoiceModels) {
+      return (await window.go.main.App.ImportLocalVoiceModels(manifestURL)) || [];
+    }
+    return [];
+  },
+
+  async deleteVoiceModel(fileName: string, manifestURL = ''): Promise<VoiceModelInfo[]> {
+    if (window.go?.main?.App?.DeleteVoiceModel) {
+      return (await window.go.main.App.DeleteVoiceModel(fileName, manifestURL)) || [];
+    }
+    return [];
+  },
+
+  onVoiceModelProgress(callback: (p: VoiceModelDownloadProgress) => void): () => void {
+    return subscribeWailsEvent('voiceplugin:model_progress', (p: VoiceModelDownloadProgress) => {
       if (p) callback(p);
     });
   },

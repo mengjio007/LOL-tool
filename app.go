@@ -1170,4 +1170,44 @@ func (a *App) OpenVoicePluginDir() error {
 	return exec.Command("explorer.exe", dir).Start()
 }
 
+func (a *App) ListVoiceModels(manifestURL string) ([]voiceplugin.VoiceModelInfo, error) {
+	return a.ensureVoicePlugin().ListVoiceModels(manifestURL)
+}
+
+func (a *App) DownloadVoiceModel(modelID, downloadURL, fileName string) error {
+	return a.ensureVoicePlugin().DownloadVoiceModel(modelID, downloadURL, fileName, func(p voiceplugin.ModelDownloadProgress) {
+		if a.ctx != nil {
+			wailsRuntime.EventsEmit(a.ctx, "voiceplugin:model_progress", p)
+		}
+	})
+}
+
+func (a *App) ImportLocalVoiceModels(manifestURL string) ([]voiceplugin.VoiceModelInfo, error) {
+	mgr := a.ensureVoicePlugin()
+	if a.ctx == nil {
+		return mgr.ListVoiceModels(manifestURL)
+	}
+	paths, err := wailsRuntime.OpenMultipleFilesDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "导入本地 RVC 音色模型 (.pth / .index)",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "RVC 音色模型 (*.pth;*.index)", Pattern: "*.pth;*.index"},
+		},
+	})
+	if err != nil || len(paths) == 0 {
+		return mgr.ListVoiceModels(manifestURL)
+	}
+	for _, p := range paths {
+		_ = mgr.ImportLocalModelFile(p)
+	}
+	return mgr.ListVoiceModels(manifestURL)
+}
+
+func (a *App) DeleteVoiceModel(fileName, manifestURL string) ([]voiceplugin.VoiceModelInfo, error) {
+	mgr := a.ensureVoicePlugin()
+	if err := mgr.DeleteVoiceModel(fileName); err != nil {
+		return nil, err
+	}
+	return mgr.ListVoiceModels(manifestURL)
+}
+
 

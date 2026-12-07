@@ -1602,6 +1602,41 @@ export namespace voiceplugin {
 		    return a;
 		}
 	}
+	
+	export class VoiceModelInfo {
+	    id: string;
+	    name: string;
+	    emoji: string;
+	    category: string;
+	    description: string;
+	    defaultPitch: number;
+	    fileName: string;
+	    indexFileName: string;
+	    downloadUrl: string;
+	    sizeMb: number;
+	    installed: boolean;
+	    isCustom: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new VoiceModelInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.emoji = source["emoji"];
+	        this.category = source["category"];
+	        this.description = source["description"];
+	        this.defaultPitch = source["defaultPitch"];
+	        this.fileName = source["fileName"];
+	        this.indexFileName = source["indexFileName"];
+	        this.downloadUrl = source["downloadUrl"];
+	        this.sizeMb = source["sizeMb"];
+	        this.installed = source["installed"];
+	        this.isCustom = source["isCustom"];
+	    }
+	}
 
 }
 

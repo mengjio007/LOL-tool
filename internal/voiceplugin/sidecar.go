@@ -35,6 +35,8 @@ app.add_middleware(
 
 VOICES_DIR = Path(__file__).resolve().parent.parent / "voices"
 VOICES_DIR.mkdir(parents=True, exist_ok=True)
+MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class ZeroShotEngine:
@@ -42,6 +44,7 @@ class ZeroShotEngine:
         self.device = "cpu"
         self.backend = "passthrough-ready"
         self.ref_voice_path: Optional[str] = None
+        self.model_path: Optional[str] = None
         self.pitch_shift: float = 0.0
         self.diffusion_steps: int = 4
         self.noise_gate_db: float = -45.0
@@ -75,6 +78,10 @@ class ZeroShotEngine:
             candidate = VOICES_DIR / Path(str(cfg["refVoice"])).name
             if candidate.exists():
                 self.ref_voice_path = str(candidate)
+        if "modelFile" in cfg and cfg["modelFile"]:
+            m_cand = MODELS_DIR / Path(str(cfg["modelFile"])).name
+            if m_cand.exists():
+                self.model_path = str(m_cand)
         if "pitchShift" in cfg:
             self.pitch_shift = max(-12.0, min(12.0, float(cfg["pitchShift"])))
         if "diffusionSteps" in cfg:
@@ -128,6 +135,7 @@ async def health():
         "backend": engine.backend,
         "device": engine.device,
         "refVoice": Path(engine.ref_voice_path).name if engine.ref_voice_path else "",
+        "modelFile": Path(engine.model_path).name if engine.model_path else "",
         "latencyMs": round(engine.last_latency_ms, 1),
     }
 

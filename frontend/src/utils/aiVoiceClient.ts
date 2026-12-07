@@ -9,6 +9,7 @@ export interface AudioDeviceOption {
 
 export interface AIVoiceParams {
   refVoice: string;
+  modelFile: string;
   pitchShift: number;
   diffusionSteps: number;
   noiseGateDb: number;
@@ -32,6 +33,7 @@ export class AIVoiceClient {
   private currentLevel = 0;
   private params: AIVoiceParams = {
     refVoice: '',
+    modelFile: '',
     pitchShift: 0,
     diffusionSteps: 4,
     noiseGateDb: -45,

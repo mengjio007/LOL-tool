@@ -23,6 +23,8 @@ import {
   WailsBridge,
   type VoicePluginStatus,
   type VoicePluginProgress,
+  type VoiceModelInfo,
+  type VoiceModelDownloadProgress,
   type SoundboardClip,
 } from '../services/wailsBridge';
 import { AIVoiceClient, type AudioDeviceOption } from '../utils/aiVoiceClient';
@@ -46,6 +48,19 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [isLive, setIsLive] = useState(false);
   const [monitorOn, setMonitorOn] = useState(true);
   const [vuLevel, setVuLevel] = useState(0);
+  const [voiceMode, setVoiceMode] = useState<'models' | 'zeroshot'>('models');
+  const [voiceModels, setVoiceModels] = useState<VoiceModelInfo[]>([]);
+  const [selectedModelFile, setSelectedModelFile] = useState('');
+  const [manifestUrl, setManifestUrl] = useState(() => {
+    try {
+      return localStorage.getItem('lol_helper_voice_manifest_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [showManifestInput, setShowManifestInput] = useState(false);
+  const [modelProgress, setModelProgress] = useState<VoiceModelDownloadProgress | null>(null);
+  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
   const [selectedRefVoice, setSelectedRefVoice] = useState('');
   const [pitchShift, setPitchShift] = useState(0);
   const [diffusionSteps, setDiffusionSteps] = useState(4);
@@ -82,14 +97,20 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, vb, sb] = await Promise.all([
+      const [st, vb, sb, models] = await Promise.all([
         WailsBridge.getVoicePluginStatus(),
         WailsBridge.getVBCableStatus(),
         WailsBridge.listSoundboardClips(),
+        WailsBridge.listVoiceModels(manifestUrl),
       ]);
       setPluginStatus(st);
       setVbStatus(vb);
       setClips(sb);
+      setVoiceModels(models);
+      const firstInstalledModel = models.find((m) => m.installed);
+      if (firstInstalledModel && !selectedModelFile) {
+        setSelectedModelFile(firstInstalledModel.fileName);
+      }
       if (st.refVoices.length > 0 && !selectedRefVoice) {
         setSelectedRefVoice(st.refVoices[0].fileName);
       }
@@ -109,8 +130,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   useEffect(() => {
     refreshAll();
     const unsub = WailsBridge.onVoicePluginProgress((p) => setInstallProgress(p));
+    const unsubModel = WailsBridge.onVoiceModelProgress((p) => setModelProgress(p));
     return () => {
       unsub();
+      unsubModel();
       clientRef.current?.destroy();
       clientRef.current = null;
       onActiveChange?.(false);
@@ -203,6 +226,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       client.setOutputGain(volume / 100);
       client.updateParams({
         refVoice: selectedRefVoice,
+        modelFile: selectedModelFile,
         pitchShift,
         diffusionSteps,
         noiseGateDb,
@@ -492,26 +516,198 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             </div>
           </div>
 
-          {/* Reference Voice Library (Zero-Shot) */}
+          {/* Voice Selector: .pth Pretrained Model Store + Zero-Shot Reference Clips */}
           <section className="apple-group">
             <div className="apple-group-row space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-semibold text-white">免训练参考音色库（丢一段 3~10 秒目标人声即刻克隆）</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    支持导入任意清晰 .wav / .mp3 / .flac 语音片段，点击卡片即刻切换音色
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="apple-segmented inline-flex text-[11px]">
+                  <button
+                    onClick={() => setVoiceMode('models')}
+                    className={`px-3 py-1 rounded-lg font-medium cursor-pointer transition-all ${
+                      voiceMode === 'models'
+                        ? 'bg-[var(--theme-primary)] text-white font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    预设 .pth 音色库（免音频）
+                  </button>
+                  <button
+                    onClick={() => setVoiceMode('zeroshot')}
+                    className={`px-3 py-1 rounded-lg font-medium cursor-pointer transition-all ${
+                      voiceMode === 'zeroshot'
+                        ? 'bg-[var(--theme-primary)] text-white font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    免训练参考音频（3~10秒克隆）
+                  </button>
                 </div>
-                <button
-                  onClick={handleImportRefVoices}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--theme-primary)] hover:brightness-110 text-white text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>导入参考音频</span>
-                </button>
+
+                {voiceMode === 'models' ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowManifestInput((v) => !v)}
+                      className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
+                    >
+                      {showManifestInput ? '收起云端清单' : '云端音色源 (models.json)'}
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          const list = await WailsBridge.importLocalVoiceModels(manifestUrl);
+                          setVoiceModels(list);
+                        } catch (e: any) {
+                          setErrorMsg(String(e?.message || e));
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--theme-primary)] hover:brightness-110 text-white text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>导入本地 .pth</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleImportRefVoices}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--theme-primary)] hover:brightness-110 text-white text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>导入参考音频</span>
+                  </button>
+                )}
               </div>
 
-              {(pluginStatus?.refVoices || []).length === 0 ? (
+              {voiceMode === 'models' && showManifestInput && (
+                <div className="flex gap-2">
+                  <input
+                    value={manifestUrl}
+                    onChange={(e) => {
+                      setManifestUrl(e.target.value);
+                      try {
+                        localStorage.setItem('lol_helper_voice_manifest_v1', e.target.value);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    placeholder="填入自定义云端 models.json 清单 URL（如 GitCode / GitHub Raw），拉取可一键下载的 .pth 音色列表"
+                    className="flex-1 px-3 py-1.5 rounded-lg surface-inset text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                  <button
+                    onClick={refreshAll}
+                    className="px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-xs text-slate-100 cursor-pointer"
+                  >
+                    拉取清单
+                  </button>
+                </div>
+              )}
+
+              {voiceMode === 'models' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  {voiceModels.map((m) => {
+                    const active = m.installed && selectedModelFile === m.fileName;
+                    const isDownloading = downloadingModelId === m.id;
+                    return (
+                      <div
+                        key={m.id}
+                        onClick={() => {
+                          if (!m.installed) return;
+                          setSelectedModelFile(m.fileName);
+                          setPitchShift(m.defaultPitch);
+                          getClient().updateParams({ modelFile: m.fileName, pitchShift: m.defaultPitch });
+                        }}
+                        className={`p-3 rounded-xl border space-y-2 transition-all group ${
+                          active
+                            ? 'bg-[var(--theme-primary)]/18 border-[var(--theme-primary)] text-white cursor-pointer'
+                            : m.installed
+                            ? 'bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.06] cursor-pointer'
+                            : 'bg-white/[0.02] border-white/[0.07] text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-base">{m.emoji || '🎙️'}</span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold truncate">{m.name}</div>
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                {m.sizeMb > 0 ? `${m.sizeMb.toFixed(0)} MB` : '.pth'} · 推荐{' '}
+                                {m.defaultPitch > 0 ? `+${m.defaultPitch}` : m.defaultPitch}st
+                              </div>
+                            </div>
+                          </div>
+                          {m.installed ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">
+                                {active ? '使用中' : '已就绪'}
+                              </span>
+                              <button
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  const next = await WailsBridge.deleteVoiceModel(m.fileName, manifestUrl);
+                                  setVoiceModels(next);
+                                  if (selectedModelFile === m.fileName) setSelectedModelFile('');
+                                }}
+                                className="p-1 rounded text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 cursor-pointer"
+                                title="删除模型"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : m.downloadUrl ? (
+                            <button
+                              disabled={downloadingModelId !== null}
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                setDownloadingModelId(m.id);
+                                setErrorMsg(null);
+                                try {
+                                  await WailsBridge.downloadVoiceModel(m.id, m.downloadUrl, m.fileName);
+                                  const next = await WailsBridge.listVoiceModels(manifestUrl);
+                                  setVoiceModels(next);
+                                  setSelectedModelFile(m.fileName);
+                                  setPitchShift(m.defaultPitch);
+                                  getClient().updateParams({ modelFile: m.fileName, pitchShift: m.defaultPitch });
+                                } catch (err: any) {
+                                  setErrorMsg(String(err?.message || err));
+                                } finally {
+                                  setDownloadingModelId(null);
+                                  setModelProgress(null);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-md bg-[var(--theme-primary)] hover:brightness-110 disabled:opacity-50 text-white text-[10px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>{isDownloading ? `${modelProgress?.percent ?? 0}%` : '下载'}</span>
+                            </button>
+                          ) : (
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                const list = await WailsBridge.importLocalVoiceModels(manifestUrl);
+                                setVoiceModels(list);
+                              }}
+                              className="px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[10px] shrink-0 cursor-pointer"
+                            >
+                              导入 .pth
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-[10.5px] text-slate-400 leading-snug">{m.description}</div>
+                        {isDownloading && modelProgress && (
+                          <div className="space-y-1">
+                            <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                              <div
+                                className="h-full bg-[var(--theme-primary)] transition-all"
+                                style={{ width: `${modelProgress.percent}%` }}
+                              />
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">{modelProgress.detail}</div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (pluginStatus?.refVoices || []).length === 0 ? (
                 <div className="p-4 rounded-xl surface-inset text-center text-xs text-slate-400">
                   暂无参考音色，点击右上角「导入参考音频」添加一段 3~10 秒目标声音（例如甜妹/御姐/角色干声）。
                 </div>

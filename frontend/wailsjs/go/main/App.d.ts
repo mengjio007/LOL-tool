@@ -51,6 +51,8 @@ export function DeleteSingleplayerGame(arg1:number):Promise<void>;
 
 export function DeleteSoundboardClip(arg1:string):Promise<void>;
 
+export function DeleteVoiceModel(arg1:string,arg2:string):Promise<Array<voiceplugin.VoiceModelInfo>>;
+
 export function DeleteVoiceRefClip(arg1:string):Promise<Array<voiceplugin.RefVoiceClip>>;
 
 export function DestroyWebVideoWindow():Promise<void>;
@@ -60,6 +62,8 @@ export function DetectCS2CfgDir():Promise<string>;
 export function DetectPubgConfigPath():Promise<string>;
 
 export function DownloadAndApplyUpdate(arg1:string):Promise<void>;
+
+export function DownloadVoiceModel(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function FinishScreenshotSession():Promise<void>;
 
@@ -123,6 +127,8 @@ export function GetVoicePluginStatus():Promise<voiceplugin.PluginStatus>;
 
 export function HideWindow():Promise<void>;
 
+export function ImportLocalVoiceModels(arg1:string):Promise<Array<voiceplugin.VoiceModelInfo>>;
+
 export function ImportSoundboardClips():Promise<Array<main.SoundboardClip>>;
 
 export function ImportVoiceRefClips():Promise<Array<voiceplugin.RefVoiceClip>>;
@@ -140,6 +146,8 @@ export function IsWindowMaximized():Promise<boolean>;
 export function ListRemoteArticles(arg1:boolean):Promise<Array<articles.ArticleMeta>>;
 
 export function ListSoundboardClips():Promise<Array<main.SoundboardClip>>;
+
+export function ListVoiceModels(arg1:string):Promise<Array<voiceplugin.VoiceModelInfo>>;
 
 export function MinimizeWindow():Promise<void>;
 

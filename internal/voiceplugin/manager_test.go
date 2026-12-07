@@ -43,3 +43,30 @@ func TestRefVoiceLifecycle(t *testing.T) {
 		t.Fatalf("imported reference voice not found in list: %+v", list)
 	}
 }
+
+func TestVoiceModelStoreLifecycle(t *testing.T) {
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "lanyangyang.pth")
+	if err := os.WriteFile(src, []byte("mock-pth-weights"), 0644); err != nil {
+		t.Fatalf("write mock pth failed: %v", err)
+	}
+	mgr := NewManager(nil)
+	if err := mgr.ImportLocalModelFile(src); err != nil {
+		t.Fatalf("ImportLocalModelFile failed: %v", err)
+	}
+	defer mgr.DeleteVoiceModel("lanyangyang.pth")
+
+	models, err := mgr.ListVoiceModels("")
+	if err != nil {
+		t.Fatalf("ListVoiceModels failed: %v", err)
+	}
+	found := false
+	for _, m := range models {
+		if m.FileName == "lanyangyang.pth" && m.Installed && m.IsCustom {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("imported custom .pth model not found: %+v", models)
+	}
+}
