@@ -112,8 +112,9 @@ export class AIVoiceClient {
     src.buffer = buf;
     src.connect(this.ctx.destination);
     const now = this.ctx.currentTime;
-    if (this.nextPlayTime < now || this.nextPlayTime > now + 0.25) {
-      this.nextPlayTime = now + 0.02;
+    const maxLead = Math.max(1.8, buf.duration * 2.5);
+    if (this.nextPlayTime < now || this.nextPlayTime > now + maxLead) {
+      this.nextPlayTime = now + 0.03;
     }
     src.start(this.nextPlayTime);
     this.nextPlayTime += buf.duration;

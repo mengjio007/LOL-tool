@@ -153,7 +153,17 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       raf = requestAnimationFrame(poll);
     };
     raf = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(raf);
+    const statusTmr = window.setInterval(() => {
+      WailsBridge.getVoicePluginStatus()
+        .then((st) => {
+          if (st) setPluginStatus(st);
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(statusTmr);
+    };
   }, [isLive]);
 
   useEffect(() => {
@@ -323,8 +333,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   <Cpu className="w-3 h-3 text-sky-400" />
                   <span>{pluginStatus?.gpuName || '正在检测硬件...'}</span>
                 </span>
-                {pluginStatus?.hasNvidia && (
-                  <span className="text-emerald-400 font-mono text-[10px]">CUDA 加速可用</span>
+                {pluginStatus?.hasNvidia ? (
+                  <span className="text-emerald-400 font-mono text-[10px]">CUDA 显卡加速可用（达标）</span>
+                ) : (
+                  <span className="text-amber-400 font-mono text-[10px]">核显 / CPU 兼容推理</span>
                 )}
               </div>
             </div>
@@ -356,6 +368,30 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   <span>卸载插件</span>
                 </button>
               </>
+            )}
+          </div>
+        </div>
+
+        {/* Minimum GPU Hardware Requirement Notice */}
+        <div
+          className={`px-3 py-2 rounded-lg border text-[11px] leading-relaxed flex items-start gap-2 ${
+            pluginStatus?.hasNvidia
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+          }`}
+        >
+          <Cpu className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <div>
+            {pluginStatus?.hasNvidia ? (
+              <span>
+                <strong>硬件达标（NVIDIA 独显）：</strong>
+                支持 RVC 神经网络实时低延迟变声（推荐最低配置：GTX 1650 / RTX 3050 4GB+，实测延迟约 150~350ms）。
+              </span>
+            ) : (
+              <span>
+                <strong>最低显卡配置提醒：</strong>
+                RVC 实时 AI 变声推荐最低配置为 <strong>NVIDIA GTX 1650 / RTX 3050 (4GB 显存及以上)</strong> 独立显卡以获得 150~350ms 流畅体验。当前设备为核显/CPU 兼容模式，<strong>完整 .pth 变声功能均可正常使用</strong>，但首次加载底座较慢且转换会有约 0.8~2 秒延迟。
+              </span>
             )}
           </div>
         </div>

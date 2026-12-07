@@ -46,7 +46,7 @@ func TestRefVoiceLifecycle(t *testing.T) {
 
 func TestVoiceModelStoreLifecycle(t *testing.T) {
 	tmp := t.TempDir()
-	src := filepath.Join(tmp, "lanyangyang.pth")
+	src := filepath.Join(tmp, "unit_test_voice.pth")
 	if err := os.WriteFile(src, []byte("mock-pth-weights"), 0644); err != nil {
 		t.Fatalf("write mock pth failed: %v", err)
 	}
@@ -54,23 +54,30 @@ func TestVoiceModelStoreLifecycle(t *testing.T) {
 	if err := mgr.ImportLocalModelFile(src); err != nil {
 		t.Fatalf("ImportLocalModelFile failed: %v", err)
 	}
-	defer mgr.DeleteVoiceModel("lanyangyang.pth")
+	defer mgr.DeleteVoiceModel("unit_test_voice.pth")
 
 	models, err := mgr.ListVoiceModels("")
 	if err != nil {
 		t.Fatalf("ListVoiceModels failed: %v", err)
 	}
-	found := false
+	foundCustom := false
+	foundLanyangyang := false
 	for _, m := range models {
-		if m.FileName == "lanyangyang.pth" && m.Installed && m.Name == "懒羊羊" {
-			t.Logf("Lanyangyang catalog entry: downloadUrl=%q sizeMb=%.1f", m.DownloadURL, m.SizeMB)
+		if m.FileName == "unit_test_voice.pth" && m.Installed && m.IsCustom {
+			foundCustom = true
+		}
+		if m.FileName == "lanyangyang.pth" && m.Name == "懒羊羊" {
+			t.Logf("Lanyangyang catalog entry: downloadUrl=%q sizeMb=%.1f installed=%v", m.DownloadURL, m.SizeMB, m.Installed)
 			if m.DownloadURL == "" {
-				t.Fatalf("expected non-empty downloadUrl for lanyangyang from GitCode catalog")
+				t.Fatalf("expected non-empty downloadUrl for lanyangyang from catalog")
 			}
-			found = true
+			foundLanyangyang = true
 		}
 	}
-	if !found {
-		t.Fatalf("imported lanyangyang.pth model not matched in catalog: %+v", models)
+	if !foundCustom {
+		t.Fatalf("imported unit_test_voice.pth model not found in list: %+v", models)
+	}
+	if !foundLanyangyang {
+		t.Fatalf("built-in lanyangyang.pth catalog entry not found in list: %+v", models)
 	}
 }

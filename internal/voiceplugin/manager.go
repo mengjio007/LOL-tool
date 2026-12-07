@@ -325,18 +325,8 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		}
 	}
 
-	m.report("安装核心音频推理依赖", 60, "通过国内清华镜像源安装 FastAPI / WebSockets / NumPy...")
-	pipCmd := exec.Command(runtimePy, "-m", "pip", "install", "-r", reqPath,
-		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-	pipCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if out, err := pipCmd.CombinedOutput(); err != nil {
-		wrapped := fmt.Errorf("安装核心依赖失败: %v (%s)", err, strings.TrimSpace(string(out)))
-		m.setErr(wrapped)
-		return wrapped
-	}
-
 	if installSeedVC {
-		m.report("安装 Seed-VC 零样本 AI 模型依赖", 82, "正在安装 PyTorch / Seed-VC 零样本组件（首次较大请耐心等待）...")
+		m.report("安装 PyTorch 神经网络运行库", 55, "正在安装 PyTorch / TorchAudio（有 NVIDIA 独显将自动匹配 CUDA 加速）...")
 		_, hasNV, _ := DetectGPU()
 		torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--quiet"}
 		if hasNV {
@@ -348,6 +338,22 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		tCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		_ = tCmd.Run()
 	}
+
+	m.report("安装 RVC 实时推理核心依赖", 76, "通过国内清华镜像源安装 FastAPI / Transformers / TorchFCPE / SciPy...")
+	pipCmd := exec.Command(runtimePy, "-m", "pip", "install", "-r", reqPath,
+		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
+	pipCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := pipCmd.CombinedOutput(); err != nil {
+		wrapped := fmt.Errorf("安装核心依赖失败: %v (%s)", err, strings.TrimSpace(string(out)))
+		m.setErr(wrapped)
+		return wrapped
+	}
+
+	m.report("安装 RVC 模型合成器", 90, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
+	rvcCmd := exec.Command(runtimePy, "-m", "pip", "install", "inferrvc", "--no-deps",
+		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
+	rvcCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	_ = rvcCmd.Run()
 
 	_ = os.WriteFile(filepath.Join(dir, ".installed"), []byte(time.Now().Format(time.RFC3339)), 0644)
 	m.report("安装完成", 100, "AI 变声插件安装成功！导入 3~10 秒参考音频即可免训练实时换声")
@@ -562,9 +568,24 @@ func (m *Manager) Start() error {
 	if pyExe == "" {
 		return fmt.Errorf("AI 变声插件尚未安装，请先点击一键安装")
 	}
-	if _, err := os.Stat(script); err != nil {
-		_ = os.MkdirAll(filepath.Dir(script), 0755)
-		_ = os.WriteFile(script, []byte(sidecarServerPy), 0644)
+	// Always sync the latest sidecar script onto disk so existing plugin installs get RVC upgrades automatically
+	_ = os.MkdirAll(filepath.Dir(script), 0755)
+	_ = os.WriteFile(script, []byte(sidecarServerPy), 0644)
+
+	// Auto-ensure RVC pure-wheel deps are present if upgrading from an earlier plugin installation
+	chkRVC := exec.Command(pyExe, "-c", "import scipy, transformers, torchfcpe, importlib.util; assert importlib.util.find_spec('inferrvc')")
+	chkRVC.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := chkRVC.Run(); err != nil {
+		reqPath := filepath.Join(filepath.Dir(script), "requirements.txt")
+		_ = os.WriteFile(reqPath, []byte(sidecarRequirementsTxt), 0644)
+		upCmd := exec.Command(pyExe, "-m", "pip", "install", "-r", reqPath,
+			"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
+		upCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		_ = upCmd.Run()
+		rvcCmd := exec.Command(pyExe, "-m", "pip", "install", "inferrvc", "--no-deps",
+			"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
+		rvcCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		_ = rvcCmd.Run()
 	}
 
 	m.mu.Lock()
