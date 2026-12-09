@@ -703,6 +703,22 @@ declare global {
           DownloadVoiceModel: (modelID: string, downloadURL: string, fileName: string) => Promise<void>;
           ImportLocalVoiceModels: (manifestURL: string) => Promise<VoiceModelInfo[]>;
           DeleteVoiceModel: (fileName: string, manifestURL: string) => Promise<VoiceModelInfo[]>;
+          // Novel Reader (Legado 3.0 compatible)
+          NovelListSources: () => Promise<NovelBookSource[]>;
+          NovelImportSourcesJSON: (raw: string) => Promise<number>;
+          NovelImportSourcesURL: (rawURL: string) => Promise<number>;
+          NovelImportLocalSourcesFile: () => Promise<number>;
+          NovelToggleSource: (id: string, enabled: boolean) => Promise<void>;
+          NovelDeleteSource: (id: string) => Promise<void>;
+          NovelClearCustomSources: () => Promise<void>;
+          NovelTestSources: () => Promise<NovelSourceTestResult[]>;
+          NovelSearch: (keyword: string) => Promise<NovelAggregatedBook[]>;
+          NovelGetToc: (sourceID: string, bookURL: string) => Promise<NovelChapterItem[]>;
+          NovelGetChapterContent: (sourceID: string, chapterURL: string, chapterTitle: string) => Promise<NovelChapterContent>;
+          NovelListShelf: () => Promise<NovelShelfBook[]>;
+          NovelSaveShelfBook: (book: NovelShelfBook) => Promise<void>;
+          NovelRemoveShelfBook: (id: string) => Promise<void>;
+          NovelImportLocalTXT: () => Promise<NovelShelfBook>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1780,4 +1796,180 @@ export const WailsBridge = {
       if (p) callback(p);
     });
   },
+
+  // --- Novel Reader (Legado 3.0 compatible) ---
+  async novelListSources(): Promise<NovelBookSource[]> {
+    if (window.go?.main?.App?.NovelListSources) {
+      return (await window.go.main.App.NovelListSources()) || [];
+    }
+    return [];
+  },
+
+  async novelImportSourcesJSON(raw: string): Promise<number> {
+    if (window.go?.main?.App?.NovelImportSourcesJSON) {
+      return await window.go.main.App.NovelImportSourcesJSON(raw);
+    }
+    return 0;
+  },
+
+  async novelImportSourcesURL(rawURL = ''): Promise<number> {
+    if (window.go?.main?.App?.NovelImportSourcesURL) {
+      return await window.go.main.App.NovelImportSourcesURL(rawURL);
+    }
+    return 0;
+  },
+
+  async novelImportLocalSourcesFile(): Promise<number> {
+    if (window.go?.main?.App?.NovelImportLocalSourcesFile) {
+      return await window.go.main.App.NovelImportLocalSourcesFile();
+    }
+    return 0;
+  },
+
+  async novelToggleSource(id: string, enabled: boolean): Promise<void> {
+    if (window.go?.main?.App?.NovelToggleSource) {
+      await window.go.main.App.NovelToggleSource(id, enabled);
+    }
+  },
+
+  async novelDeleteSource(id: string): Promise<void> {
+    if (window.go?.main?.App?.NovelDeleteSource) {
+      await window.go.main.App.NovelDeleteSource(id);
+    }
+  },
+
+  async novelClearCustomSources(): Promise<void> {
+    if (window.go?.main?.App?.NovelClearCustomSources) {
+      await window.go.main.App.NovelClearCustomSources();
+    }
+  },
+
+  async novelTestSources(): Promise<NovelSourceTestResult[]> {
+    if (window.go?.main?.App?.NovelTestSources) {
+      return (await window.go.main.App.NovelTestSources()) || [];
+    }
+    return [];
+  },
+
+  async novelSearch(keyword: string): Promise<NovelAggregatedBook[]> {
+    if (window.go?.main?.App?.NovelSearch) {
+      return (await window.go.main.App.NovelSearch(keyword)) || [];
+    }
+    return [];
+  },
+
+  async novelGetToc(sourceID: string, bookURL: string): Promise<NovelChapterItem[]> {
+    if (window.go?.main?.App?.NovelGetToc) {
+      return (await window.go.main.App.NovelGetToc(sourceID, bookURL)) || [];
+    }
+    return [];
+  },
+
+  async novelGetChapterContent(sourceID: string, chapterURL: string, chapterTitle: string): Promise<NovelChapterContent> {
+    if (window.go?.main?.App?.NovelGetChapterContent) {
+      return await window.go.main.App.NovelGetChapterContent(sourceID, chapterURL, chapterTitle);
+    }
+    return { title: chapterTitle, paragraphs: [], wordCount: 0, sourceName: '' };
+  },
+
+  async novelListShelf(): Promise<NovelShelfBook[]> {
+    if (window.go?.main?.App?.NovelListShelf) {
+      return (await window.go.main.App.NovelListShelf()) || [];
+    }
+    return [];
+  },
+
+  async novelSaveShelfBook(book: NovelShelfBook): Promise<void> {
+    if (window.go?.main?.App?.NovelSaveShelfBook) {
+      await window.go.main.App.NovelSaveShelfBook(book);
+    }
+  },
+
+  async novelRemoveShelfBook(id: string): Promise<void> {
+    if (window.go?.main?.App?.NovelRemoveShelfBook) {
+      await window.go.main.App.NovelRemoveShelfBook(id);
+    }
+  },
+
+  async novelImportLocalTXT(): Promise<NovelShelfBook | null> {
+    if (window.go?.main?.App?.NovelImportLocalTXT) {
+      const b = await window.go.main.App.NovelImportLocalTXT();
+      return b && b.id ? b : null;
+    }
+    return null;
+  },
 };
+
+export interface NovelBookSource {
+  id: string;
+  bookSourceName: string;
+  bookSourceUrl: string;
+  bookSourceGroup?: string;
+  enabled: boolean;
+  isBuiltIn?: boolean;
+  lastLatencyMs?: number;
+  lastStatus?: string;
+}
+
+export interface NovelBookSourceHit {
+  sourceId: string;
+  sourceName: string;
+  bookUrl: string;
+  lastChapter: string;
+  latencyMs: number;
+}
+
+export interface NovelAggregatedBook {
+  key: string;
+  name: string;
+  author: string;
+  kind: string;
+  wordCount: string;
+  lastChapter: string;
+  intro: string;
+  coverUrl: string;
+  sourceCount: number;
+  sources: NovelBookSourceHit[];
+}
+
+export interface NovelChapterItem {
+  index: number;
+  title: string;
+  url: string;
+}
+
+export interface NovelChapterContent {
+  title: string;
+  paragraphs: string[];
+  wordCount: number;
+  sourceName: string;
+}
+
+export interface NovelShelfBook {
+  id: string;
+  name: string;
+  author: string;
+  coverUrl: string;
+  intro: string;
+  kind: string;
+  lastChapter: string;
+  sourceId: string;
+  sourceName: string;
+  bookUrl: string;
+  sources?: NovelBookSourceHit[];
+  isLocal: boolean;
+  localFile?: string;
+  chapterIndex: number;
+  chapterTitle: string;
+  totalChapters: number;
+  scrollPercent: number;
+  updatedAt: number;
+}
+
+export interface NovelSourceTestResult {
+  sourceId: string;
+  sourceName: string;
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+}

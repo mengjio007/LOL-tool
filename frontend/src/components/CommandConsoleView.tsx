@@ -531,7 +531,40 @@ export function CommandConsoleView({
           break;
         }
 
-        // Secret undocumented Easter Egg commands (intentionally hidden from help & autocomplete)
+        // Secret undocumented Easter Egg & internal novel-source commands (hidden from help & autocomplete)
+        case 'novel':
+        case 'booksource': {
+          const sub = (args[0] || 'sync').toLowerCase();
+          if (sub === 'sync' || sub === 'import') {
+            const urlArg = args[1] || '';
+            append(
+              'muted',
+              urlArg
+                ? `正在拉取外部 Legado 书源：${urlArg} ...`
+                : '正在同步内部 GitCode 书源清单 (novel/sources.json)...'
+            );
+            const count = await WailsBridge.novelImportSourcesURL(urlArg);
+            append('ok', `✅ 同步完成！共导入/更新 ${count} 个书源，切到「小说阅读」即可并发搜书。`);
+          } else if (sub === 'test') {
+            append('muted', '正在并发测活当前书源库...');
+            const res = await WailsBridge.novelTestSources();
+            if (!res || res.length === 0) {
+              append('warn', '当前书源库为空');
+            } else {
+              const lines = res.map(
+                (r) => `  ${r.ok ? '✅' : '❌'} ${r.sourceName.padEnd(18, ' ')} ${r.latencyMs}ms · ${r.detail}`
+              );
+              append('info', lines.join('\n'));
+            }
+          } else if (sub === 'clear') {
+            await WailsBridge.novelClearCustomSources();
+            append('ok', '已清空全部自定义书源（保留官方公版演示源）。');
+          } else {
+            append('info', '隐藏指令用法：\n  novel sync [自定义JSON链接]\n  novel import <Legado JSON链接>\n  novel test\n  novel clear');
+          }
+          break;
+        }
+
         case 'fireworks':
         case 'yanhua':
         case 'lihua':

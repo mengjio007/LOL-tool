@@ -22,6 +22,7 @@ import (
 	"lol/internal/lcu"
 	"lol/internal/livegame"
 	"lol/internal/screenshot"
+	"lol/internal/novel"
 	"lol/internal/service"
 	"lol/internal/sysmon"
 	"lol/internal/toolbox"
@@ -40,6 +41,7 @@ type App struct {
 	cs2GSI            *games.CS2GSIServer
 	screenshotHotkey  *screenshot.HotkeyManager
 	voicePlugin       *voiceplugin.Manager
+	novelMgr          *novel.Manager
 	screenshotMu      sync.Mutex
 	screenshotActive  bool
 	preCaptureState   preCaptureWindowState
