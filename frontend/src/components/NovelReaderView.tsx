@@ -445,6 +445,12 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [readingBook, chapterIdx, toc, loadChapter]);
 
+  const displayedToc = useMemo(() => {
+    const q = tocFilter.trim().toLowerCase();
+    const base = q ? toc.filter((c) => c.title.toLowerCase().includes(q)) : toc;
+    return tocReversed ? [...base].reverse() : base;
+  }, [toc, tocFilter, tocReversed]);
+
   // =========================================================================
   // VIEW A: QIDIAN-STYLE IMMERSIVE READING CANVAS
   // =========================================================================
@@ -452,11 +458,6 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
     const paper = PAPER_STYLES[prefs.paper];
     const font = FONT_FAMILIES[prefs.font];
     const isSaved = inShelfMap.has(readingBook.id);
-    const displayedToc = useMemo(() => {
-      const q = tocFilter.trim().toLowerCase();
-      const base = q ? toc.filter((c) => c.title.toLowerCase().includes(q)) : toc;
-      return tocReversed ? [...base].reverse() : base;
-    }, [toc, tocFilter, tocReversed]);
 
     return (
       <div
