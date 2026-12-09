@@ -172,6 +172,7 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
   const [tocReversed, setTocReversed] = useState(false);
   const [showSettingsPop, setShowSettingsPop] = useState(false);
   const [showSourceSwitcher, setShowSourceSwitcher] = useState(false);
+  const [isRefreshingSources, setIsRefreshingSources] = useState(false);
 
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadPrefs());
   const readerScrollRef = useRef<HTMLDivElement>(null);
@@ -406,6 +407,32 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
     }
   };
 
+  const handleResearchSourcesForBook = async () => {
+    if (!readingBook || readingBook.isLocal) return;
+    setIsRefreshingSources(true);
+    try {
+      const res = await WailsBridge.novelSearch(readingBook.name);
+      const normName = readingBook.name.replace(/[《》\s]/g, '').toLowerCase();
+      const matched = res.find((b) => b.name.replace(/[《》\s]/g, '').toLowerCase() === normName) || res[0];
+      if (matched && matched.sources.length > 0) {
+        const merged = [...(readingBook.sources || [])];
+        for (const hit of matched.sources) {
+          if (!merged.some((x) => x.sourceId === hit.sourceId)) {
+            merged.push(hit);
+          }
+        }
+        const updated = { ...readingBook, sources: merged };
+        setReadingBook(updated);
+        if (inShelfMap.has(updated.id)) {
+          await WailsBridge.novelSaveShelfBook(updated);
+          await refreshData();
+        }
+      }
+    } finally {
+      setIsRefreshingSources(false);
+    }
+  };
+
   const handleAddToShelf = async (book: NovelShelfBook) => {
     await WailsBridge.novelSaveShelfBook(book);
     await refreshData();
@@ -512,7 +539,7 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
                 <span>加入书架</span>
               </button>
             )}
-            {readingBook.sources && readingBook.sources.length > 1 && (
+            {!readingBook.isLocal && (
               <button
                 onClick={() => {
                   setShowSourceSwitcher((v) => !v);
@@ -522,7 +549,7 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
                 style={{ border: `1px solid ${paper.border}`, color: paper.text }}
               >
                 <ArrowRightLeft className="w-3 h-3" />
-                <span>换源 ({readingBook.sources.length})</span>
+                <span>换源 ({Math.max(1, readingBook.sources?.length || 1)})</span>
               </button>
             )}
             <button
@@ -680,20 +707,43 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
           </div>
         )}
 
-        {/* Source Switcher Popover */}
-        {showSourceSwitcher && readingBook.sources && (
+        {/* Source Switcher Popover (always available for online books + live re-search) */}
+        {showSourceSwitcher && !readingBook.isLocal && (
           <div
-            className="absolute right-4 top-14 w-80 rounded-xl p-3.5 shadow-2xl border z-30 space-y-2"
+            className="absolute right-4 top-14 w-80 rounded-xl p-3.5 shadow-2xl border z-30 space-y-2.5"
             style={{ backgroundColor: paper.card, borderColor: paper.border, color: paper.text }}
           >
-            <div className="flex items-center justify-between pb-1 border-b" style={{ borderColor: paper.border }}>
+            <div className="flex items-center justify-between pb-1.5 border-b" style={{ borderColor: paper.border }}>
               <span className="text-xs font-bold">切换书源（自动对齐章节进度）</span>
-              <button onClick={() => setShowSourceSwitcher(false)} className="cursor-pointer opacity-70">
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  disabled={isRefreshingSources}
+                  onClick={handleResearchSourcesForBook}
+                  className="px-2 py-0.5 rounded text-[10.5px] flex items-center gap-1 cursor-pointer hover:opacity-80 disabled:opacity-50"
+                  style={{ border: `1px solid ${paper.border}`, color: paper.text }}
+                  title="重新并发搜索所有已启用书源"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isRefreshingSources ? 'animate-spin' : ''}`} />
+                  <span>{isRefreshingSources ? '搜源中...' : '搜更多源'}</span>
+                </button>
+                <button onClick={() => setShowSourceSwitcher(false)} className="cursor-pointer opacity-70">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
             <div className="max-h-64 overflow-y-auto space-y-1.5">
-              {readingBook.sources.map((hit) => {
+              {(readingBook.sources && readingBook.sources.length > 0
+                ? readingBook.sources
+                : [
+                    {
+                      sourceId: readingBook.sourceId,
+                      sourceName: readingBook.sourceName,
+                      bookUrl: readingBook.bookUrl,
+                      lastChapter: readingBook.lastChapter,
+                      latencyMs: 0,
+                    },
+                  ]
+              ).map((hit) => {
                 const active = hit.sourceId === readingBook.sourceId;
                 return (
                   <button
@@ -714,12 +764,17 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
                       )}
                     </div>
                     <span className="text-[10px] font-mono shrink-0" style={{ color: active ? '#d97706' : paper.muted }}>
-                      {active ? '当前' : `${hit.latencyMs}ms`}
+                      {active ? '当前' : hit.latencyMs > 0 ? `${hit.latencyMs}ms` : '切换'}
                     </span>
                   </button>
                 );
               })}
             </div>
+            {(readingBook.sources?.length || 1) <= 1 && (
+              <div className="text-[10.5px] leading-relaxed pt-1 border-t" style={{ borderColor: paper.border, color: paper.muted }}>
+                当前仅命中 1 个书源。前往「书源管理」导入更多 Legado 书源后，点上方「搜更多源」即可在此一键切换！
+              </div>
+            )}
           </div>
         )}
 
