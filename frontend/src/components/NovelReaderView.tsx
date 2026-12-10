@@ -154,10 +154,12 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
   const [isSearching, setIsSearching] = useState(false);
   const [isTestingSources, setIsTestingSources] = useState(false);
 
-  // Source import panel
+  // Source import & list filter
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [importUrl, setImportUrl] = useState('');
   const [importJson, setImportJson] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [sourceLimit, setSourceLimit] = useState(80);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Active reading session
@@ -1342,63 +1344,113 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
               </div>
             )}
 
-            <div className="divide-y divide-white/[0.06]">
-              {sources.map((src) => (
-                <div key={src.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex items-center gap-2.5">
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        src.lastStatus === 'ok'
-                          ? 'bg-emerald-400'
-                          : src.lastStatus === 'error'
-                          ? 'bg-rose-400'
-                          : 'bg-slate-500'
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-white flex items-center gap-1.5">
-                        <span className="truncate">{src.bookSourceName}</span>
-                        {src.bookSourceGroup && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400 font-normal shrink-0">
-                            {src.bookSourceGroup}
-                          </span>
-                        )}
-                        {src.lastLatencyMs ? (
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0">{src.lastLatencyMs}ms</span>
-                        ) : null}
-                      </div>
-                      <div className="text-[10.5px] text-slate-500 font-mono truncate">{src.bookSourceUrl}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={src.enabled}
-                        onChange={async (e) => {
-                          await WailsBridge.novelToggleSource(src.id, e.target.checked);
-                          await refreshData();
-                        }}
-                      />
-                      <span>{src.enabled ? '启用' : '停用'}</span>
-                    </label>
-                    {!src.isBuiltIn && (
-                      <button
-                        onClick={async () => {
-                          await WailsBridge.novelDeleteSource(src.id);
-                          await refreshData();
-                        }}
-                        className="p-1 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
-                        title="删除书源"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value);
+                  setSourceLimit(80);
+                }}
+                placeholder={`筛选书源名称或网址（共 ${sources.length} 个，已启用 ${enabledCount} 个）...`}
+                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg surface-inset text-xs focus:outline-none"
+              />
+              {sources.length > 1 && (
+                <button
+                  onClick={async () => {
+                    await WailsBridge.novelClearCustomSources();
+                    await refreshData();
+                    flashNotice('ok', '已清空全部自定义书源（保留官方公版演示源）');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-300 cursor-pointer shrink-0"
+                >
+                  清空自定义源
+                </button>
+              )}
             </div>
+
+            {(() => {
+              const q = sourceFilter.trim().toLowerCase();
+              const filteredSources = q
+                ? sources.filter(
+                    (s) =>
+                      s.bookSourceName.toLowerCase().includes(q) ||
+                      s.bookSourceUrl.toLowerCase().includes(q) ||
+                      (s.bookSourceGroup || '').toLowerCase().includes(q)
+                  )
+                : sources;
+              const visibleSources = filteredSources.slice(0, sourceLimit);
+              return (
+                <>
+                  <div className="divide-y divide-white/[0.06]">
+                    {visibleSources.map((src) => (
+                      <div key={src.id} className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              src.lastStatus === 'ok'
+                                ? 'bg-emerald-400'
+                                : src.lastStatus === 'error'
+                                ? 'bg-rose-400'
+                                : 'bg-slate-500'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                              <span className="truncate">{src.bookSourceName}</span>
+                              {src.bookSourceGroup && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400 font-normal shrink-0">
+                                  {src.bookSourceGroup}
+                                </span>
+                              )}
+                              {src.lastLatencyMs ? (
+                                <span className="text-[10px] font-mono text-slate-400 shrink-0">{src.lastLatencyMs}ms</span>
+                              ) : null}
+                            </div>
+                            <div className="text-[10.5px] text-slate-500 font-mono truncate">{src.bookSourceUrl}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={src.enabled}
+                              onChange={async (e) => {
+                                await WailsBridge.novelToggleSource(src.id, e.target.checked);
+                                await refreshData();
+                              }}
+                            />
+                            <span>{src.enabled ? '启用' : '停用'}</span>
+                          </label>
+                          {!src.isBuiltIn && (
+                            <button
+                              onClick={async () => {
+                                await WailsBridge.novelDeleteSource(src.id);
+                                await refreshData();
+                              }}
+                              className="p-1 rounded text-slate-500 hover:text-rose-400 cursor-pointer"
+                              title="删除书源"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {filteredSources.length > sourceLimit && (
+                    <div className="pt-2 text-center">
+                      <button
+                        onClick={() => setSourceLimit((n) => n + 100)}
+                        className="px-4 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-300 cursor-pointer"
+                      >
+                        加载更多（剩余 {filteredSources.length - sourceLimit} 个书源）
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </section>
       )}

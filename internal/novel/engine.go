@@ -102,12 +102,13 @@ func (m *Manager) ImportSourcesFromURL(rawURL string) (int, error) {
 	return m.ImportSourcesJSON(content)
 }
 
-// TestSources concurrently checks reachability and latency of enabled sources.
+// TestSources concurrently checks reachability and latency of sources (48 workers, 2.5s timeout for mega bundles).
 func (m *Manager) TestSources() []SourceTestResult {
 	sources := m.ListSources()
 	results := make([]SourceTestResult, len(sources))
-	sem := make(chan struct{}, 8)
+	sem := make(chan struct{}, 48)
 	var wg sync.WaitGroup
+	client := &http.Client{Timeout: 2500 * time.Millisecond}
 
 	for i, src := range sources {
 		wg.Add(1)
@@ -128,14 +129,27 @@ func (m *Manager) TestSources() []SourceTestResult {
 				return
 			}
 
-			client := &http.Client{Timeout: 6 * time.Second}
-			req, err := http.NewRequest(http.MethodGet, s.BookSourceURL, nil)
+			// Skip pure @js: / <js> script sources that require a JS runtime
+			if strings.Contains(s.SearchURL, "@js:") || strings.Contains(s.SearchURL, "<js>") {
+				results[idx] = SourceTestResult{SourceID: s.ID, SourceName: s.BookSourceName, OK: false, LatencyMs: 0, Detail: "需 JS 脚本引擎"}
+				return
+			}
+
+			req, err := http.NewRequest(http.MethodHead, s.BookSourceURL, nil)
 			if err != nil {
 				results[idx] = SourceTestResult{SourceID: s.ID, SourceName: s.BookSourceName, OK: false, LatencyMs: 0, Detail: "URL 无效"}
 				return
 			}
 			req.Header.Set("User-Agent", defaultUserAgent)
 			resp, err := client.Do(req)
+			if err != nil || resp.StatusCode == http.StatusMethodNotAllowed {
+				if resp != nil {
+					resp.Body.Close()
+				}
+				req2, _ := http.NewRequest(http.MethodGet, s.BookSourceURL, nil)
+				req2.Header.Set("User-Agent", defaultUserAgent)
+				resp, err = client.Do(req2)
+			}
 			dt := time.Since(t0).Milliseconds()
 			if err != nil {
 				results[idx] = SourceTestResult{SourceID: s.ID, SourceName: s.BookSourceName, OK: false, LatencyMs: dt, Detail: "连接超时/失败"}
@@ -152,7 +166,7 @@ func (m *Manager) TestSources() []SourceTestResult {
 	}
 	wg.Wait()
 
-	// Persist test results back into source list
+	// Persist test results back into source list (auto-disable unreachable sources so future searches stay fast)
 	m.mu.Lock()
 	resMap := make(map[string]SourceTestResult)
 	for _, r := range results {
@@ -165,6 +179,9 @@ func (m *Manager) TestSources() []SourceTestResult {
 				m.state.Sources[i].LastStatus = "ok"
 			} else {
 				m.state.Sources[i].LastStatus = "error"
+				if !m.state.Sources[i].IsBuiltIn {
+					m.state.Sources[i].Enabled = false
+				}
 			}
 		}
 	}
@@ -188,7 +205,8 @@ type rawSearchHit struct {
 	latencyMs   int64
 }
 
-// SearchAggregated concurrently queries all enabled book sources and merges duplicate books into one entry with switchable sources.
+// SearchAggregated concurrently queries up to 40 fastest enabled book sources (with a 7s overall deadline)
+// and merges duplicate books into one entry with switchable sources.
 func (m *Manager) SearchAggregated(keyword string) ([]AggregatedBook, error) {
 	kw := strings.TrimSpace(keyword)
 	if kw == "" {
@@ -198,51 +216,96 @@ func (m *Manager) SearchAggregated(keyword string) ([]AggregatedBook, error) {
 	sources := m.ListSources()
 	enabled := make([]BookSource, 0, len(sources))
 	for _, s := range sources {
-		if s.Enabled {
-			enabled = append(enabled, s)
+		if !s.Enabled {
+			continue
 		}
+		// Skip JS-only script sources during HTML search
+		if strings.Contains(s.SearchURL, "@js:") || strings.Contains(s.SearchURL, "<js>") {
+			continue
+		}
+		enabled = append(enabled, s)
 	}
 	if len(enabled) == 0 {
 		return []AggregatedBook{}, nil
 	}
 
+	// Prioritize verified-ok & lowest-latency sources first so mega bundles (2000+ sources) return in ~3-5s!
+	sort.SliceStable(enabled, func(i, j int) bool {
+		score := func(s BookSource) int {
+			if s.LastStatus == "ok" && !s.IsBuiltIn {
+				return 0
+			}
+			if s.IsBuiltIn {
+				return 1
+			}
+			if s.LastStatus == "untested" || s.LastStatus == "" {
+				return 2
+			}
+			return 3
+		}
+		si, sj := score(enabled[i]), score(enabled[j])
+		if si != sj {
+			return si < sj
+		}
+		return enabled[i].LastLatencyMs < enabled[j].LastLatencyMs
+	})
+	const maxSourcesPerSearch = 40
+	if len(enabled) > maxSourcesPerSearch {
+		enabled = enabled[:maxSourcesPerSearch]
+	}
+
 	var hitsMu sync.Mutex
 	var allHits []rawSearchHit
-	sem := make(chan struct{}, 8)
-	var wg sync.WaitGroup
+	sem := make(chan struct{}, 24)
+	doneCh := make(chan struct{})
 
-	for _, src := range enabled {
-		wg.Add(1)
-		go func(s BookSource) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
+	go func() {
+		var wg sync.WaitGroup
+		for _, src := range enabled {
+			wg.Add(1)
+			go func(s BookSource) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
 
-			t0 := time.Now()
-			var hits []rawSearchHit
-			var err error
-			if s.BookSourceURL == "builtin://wikisource-zh" {
-				hits, err = m.searchWikisource(kw)
-			} else {
-				hits, err = m.searchLegadoSource(s, kw)
-			}
-			dt := time.Since(t0).Milliseconds()
-			if err != nil || len(hits) == 0 {
-				return
-			}
-			for i := range hits {
-				hits[i].sourceID = s.ID
-				hits[i].sourceName = s.BookSourceName
-				hits[i].latencyMs = dt
-			}
-			hitsMu.Lock()
-			allHits = append(allHits, hits...)
-			hitsMu.Unlock()
-		}(src)
+				t0 := time.Now()
+				var hits []rawSearchHit
+				var err error
+				if s.BookSourceURL == "builtin://wikisource-zh" {
+					hits, err = m.searchWikisource(kw)
+				} else {
+					hits, err = m.searchLegadoSource(s, kw)
+				}
+				dt := time.Since(t0).Milliseconds()
+				if err != nil || len(hits) == 0 {
+					return
+				}
+				for i := range hits {
+					hits[i].sourceID = s.ID
+					hits[i].sourceName = s.BookSourceName
+					hits[i].latencyMs = dt
+				}
+				hitsMu.Lock()
+				allHits = append(allHits, hits...)
+				hitsMu.Unlock()
+			}(src)
+		}
+		wg.Wait()
+		close(doneCh)
+	}()
+
+	// Hard 7s search deadline so slow/dead sites can NEVER hang the UI
+	select {
+	case <-doneCh:
+	case <-time.After(7 * time.Second):
 	}
-	wg.Wait()
 
-	return AggregateAndDeduplicate(allHits, kw), nil
+	hitsMu.Lock()
+	snapshot := make([]rawSearchHit, len(allHits))
+	copy(snapshot, allHits)
+	hitsMu.Unlock()
+
+	return AggregateAndDeduplicate(snapshot, kw), nil
 }
 
 // AggregateAndDeduplicate merges search hits from multiple sources by normalized (title + author).
@@ -765,7 +828,7 @@ func fetchURLWithSource(src BookSource, targetURL string, method string, postBod
 		}
 	}
 
-	client := &http.Client{Timeout: 8 * time.Second}
+	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", resolved, err
@@ -829,16 +892,18 @@ func (m *Manager) searchLegadoSource(src BookSource, keyword string) ([]rawSearc
 	postBody := ""
 	charset := "utf-8"
 
-	// Legado searchUrl may contain trailing ",{...}" options JSON
+	// Legado searchUrl may contain trailing ",{...}" options JSON (often with single quotes in community sources!)
 	if idx := strings.Index(rawSearch, ",{"); idx > 0 {
 		optStr := strings.TrimSpace(rawSearch[idx+1:])
 		rawSearch = strings.TrimSpace(rawSearch[:idx])
+		// Normalize single-quoted Legado JSON options to valid JSON
+		normalizedOpt := strings.ReplaceAll(optStr, "'", `"`)
 		var opts struct {
 			Method  string `json:"method"`
 			Body    string `json:"body"`
 			Charset string `json:"charset"`
 		}
-		if json.Unmarshal([]byte(optStr), &opts) == nil {
+		if json.Unmarshal([]byte(normalizedOpt), &opts) == nil {
 			if opts.Method != "" {
 				method = strings.ToUpper(opts.Method)
 			}
