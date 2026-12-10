@@ -2403,12 +2403,12 @@ export default function App() {
                 >
                   <div className="flex items-center gap-2 font-bold text-cyan-300 text-xs">
                     <Globe className="w-4 h-4" />
-                    <span>{lang === 'en' ? 'Web Video Platforms (SQLite Isolated)' : '在线视频流平台 (SQLite 独立会话隔离)'}</span>
+                    <span>{lang === 'en' ? 'Online Video Platforms' : '在线短视频 / 剧集'}</span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
                     {lang === 'en'
-                      ? 'Supports Douyin, Bilibili, iQIYI & custom URLs with persistent isolated login sessions.'
-                      : '支持抖音、哔哩哔哩 (B站)、爱奇艺及自定义流，各站点登录信息持久化独立隔离。'}
+                      ? 'Supports Douyin, Bilibili, iQIYI & custom URLs with auto-saved logins.'
+                      : '支持抖音、B站、爱奇艺及自定义网页，各平台登录状态自动记住。'}
                   </p>
                 </button>
               </div>
@@ -2467,8 +2467,8 @@ export default function App() {
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-bold text-slate-300 flex items-center justify-between">
                       <span>{lang === 'en' ? 'Select Platform:' : '选择播放平台:'}</span>
-                      <span className="text-[10px] font-mono text-cyan-300/80 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-400/20">
-                        {lang === 'en' ? '⚡ SQLite Engine · Isolated Sessions' : '⚡ SQLite 本地引擎 · 平台会话独立持久化'}
+                      <span className="text-[10px] text-cyan-300/80 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-400/20">
+                        {lang === 'en' ? 'Auto-saved Sessions' : '登录状态自动保存'}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -2507,27 +2507,15 @@ export default function App() {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Globe className="w-4 h-4 text-cyan-400" />
-                            <span className="text-xs font-bold text-white">{currentPlatform.name} · 极简画中画小窗</span>
+                            <span className="text-xs font-bold text-white">{currentPlatform.name} · 悬浮小窗</span>
                           </div>
                           <span className="text-[10px] text-cyan-300 font-mono bg-cyan-950/60 border border-cyan-400/30 px-2 py-0.5 rounded-full">
-                            {currentPlatform.windowWidth} × {currentPlatform.windowHeight} 置顶 (Topmost)
+                            {currentPlatform.windowWidth} × {currentPlatform.windowHeight} 置顶
                           </span>
                         </div>
 
-                        <div className="space-y-1 font-mono text-[11px] text-slate-400 bg-black/40 p-2.5 rounded-lg border border-white/5">
-                          <div className="flex items-center gap-2 truncate">
-                            <span className="text-slate-500">直达URL:</span>
-                            <span className="text-slate-200 truncate">{currentPlatform.url}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-slate-500">数据目录:</span>
-                            <span className="text-emerald-300">%APPDATA%\lol-helper\{currentPlatform.profileDir}</span>
-                            <span className="text-[10px] text-emerald-400/80">(登录信息与浏览进度永久保存)</span>
-                          </div>
-                        </div>
-
                         <p className="text-xs text-slate-300 leading-relaxed">
-                          采用 Win32 底层全局最高层级置顶机制（HWND_TOPMOST），在无边框对局中绝不会被 LOL 游戏遮挡。登录一次后凭证永久保存在该平台的专属 SQLite / Profile 隔离目录中，后续阵亡直接秒开继续刷，复活毫秒级自动关闭。
+                          阵亡时自动在游戏上方弹出小窗继续刷，复活后自动隐藏；登录一次长期有效，无需重复扫码。
                         </p>
 
                         <div className="flex items-center gap-2 pt-1">
@@ -2536,7 +2524,7 @@ export default function App() {
                             className="py-2 px-4 rounded-xl bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 hover:from-cyan-500/30 hover:to-indigo-500/30 border border-cyan-400/40 text-cyan-200 font-bold text-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95 shadow-sm"
                           >
                             <Globe className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>立即弹出 {currentPlatform.name} 测试 (体验流畅刷视频)</span>
+                            <span>弹出 {currentPlatform.name} 试看</span>
                           </button>
                           <button
                             onClick={() => WailsBridge.closeWebVideoWindow()}
