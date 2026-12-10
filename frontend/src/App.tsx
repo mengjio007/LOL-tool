@@ -493,13 +493,8 @@ export default function App() {
       setTimeout(() => setUpdateToast(null), 3500);
     });
 
-    const unsubAramSwap = WailsBridge.onAramBenchSwapped((p) => {
-      setUpdateToast({
-        type: 'success',
-        msg: lang === 'en' ? `⚡ ARAM Auto-Swapped favorite champion (#${p.championId})` : `⚡ 大乱斗已自动秒抢本命英雄 (ID: ${p.championId})`,
-      });
-      setTimeout(() => setUpdateToast(null), 3500);
-    });
+    // ARAM bench swap now renders a compact click-through native HUD pill directly above the LOL champ-select window
+    const unsubAramSwap = WailsBridge.onAramBenchSwapped(() => {});
 
     const unsubShutdown = WailsBridge.onShutdownScheduled((p) => {
       setShutdownCountdown(p.seconds || 60);
@@ -2012,8 +2007,17 @@ export default function App() {
 
             {/* ARAM Bench Favorite Auto-Swap */}
             <section className="space-y-2.5">
-              <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {lang === 'en' ? 'ARAM Favorite Auto-Swap' : '大乱斗本命英雄秒抢'}
+              <div className="px-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {lang === 'en' ? 'ARAM Favorite Auto-Swap' : '大乱斗本命英雄秒抢'}
+                </span>
+                <button
+                  onClick={() => WailsBridge.previewAramHUDToast()}
+                  className="text-[11px] text-slate-400 hover:text-[var(--theme-primary)] transition-colors cursor-pointer"
+                  title={lang === 'en' ? 'Preview floating HUD pill above LOL window' : '预览选人窗口顶部悬浮提示胶囊'}
+                >
+                  {lang === 'en' ? 'Preview HUD Pill' : '预览顶部浮窗提示'}
+                </button>
               </div>
               <div className="apple-group">
                 <div className="apple-group-row flex items-center justify-between gap-4">

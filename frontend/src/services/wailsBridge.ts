@@ -719,6 +719,7 @@ declare global {
           NovelSaveShelfBook: (book: NovelShelfBook) => Promise<void>;
           NovelRemoveShelfBook: (id: string) => Promise<void>;
           NovelImportLocalTXT: () => Promise<NovelShelfBook>;
+          PreviewAramHUDToast: () => Promise<void>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1897,6 +1898,12 @@ export const WailsBridge = {
       return b && b.id ? b : null;
     }
     return null;
+  },
+
+  async previewAramHUDToast(): Promise<void> {
+    if (window.go?.main?.App?.PreviewAramHUDToast) {
+      await window.go.main.App.PreviewAramHUDToast();
+    }
   },
 };
 

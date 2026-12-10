@@ -19,6 +19,7 @@ import (
 	"lol/internal/config"
 	"lol/internal/db"
 	"lol/internal/games"
+	"lol/internal/hudtoast"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
 	"lol/internal/screenshot"
@@ -1103,6 +1104,11 @@ func (a *App) OpenOW2CNStatsWindow(site string) error {
 }
 
 // --- Optional AI Voice Plugin (Papagei-style Zero-Shot Seed-VC) ---
+
+// PreviewAramHUDToast previews the compact click-through HUD pill centered above the LOL client window.
+func (a *App) PreviewAramHUDToast() {
+	hudtoast.ShowOverLOL("秒抢成功", "已为你换到【卡莎】", hudtoast.KindSuccess, 2600*time.Millisecond)
+}
 
 func (a *App) ensureVoicePlugin() *voiceplugin.Manager {
 	if a.voicePlugin == nil {

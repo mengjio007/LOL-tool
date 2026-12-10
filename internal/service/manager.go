@@ -15,6 +15,7 @@ import (
 
 	"lol/internal/analysis"
 	"lol/internal/config"
+	"lol/internal/hudtoast"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
 	"lol/internal/sysmon"
@@ -415,9 +416,11 @@ func (m *Manager) listenWebSocket(port int, token string, client *lcu.Client) er
 					if targetID > 0 && cfg.AramBench.AutoSwap {
 						go func(tid int) {
 							if err := client.BenchSwap(tid); err == nil {
-								m.AddLog("success", "[大乱斗秒抢] >>> 事件瞬时秒抢本命英雄成功 (ID: %d)！<<<", tid)
+								champName := m.resolveChampionDisplayName(tid)
+								m.AddLog("success", "[大乱斗秒抢] >>> 事件瞬时秒抢本命英雄成功：【%s】(ID: %d)！<<<", champName, tid)
+								hudtoast.ShowOverLOL("秒抢成功", fmt.Sprintf("已为你换到【%s】", champName), hudtoast.KindSuccess, 2600*time.Millisecond)
 								if m.eventEmitter != nil {
-									m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": tid})
+									m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": tid, "championName": champName})
 								}
 							}
 						}(targetID)
@@ -1128,9 +1131,11 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 				if err := client.BenchSwap(targetID); err == nil {
 					if targetID != lastAlerted {
 						lastAlerted = targetID
-						m.AddLog("success", "[大乱斗秒抢] >>> 已自动从备选池抢到本命英雄 (ID: %d)！<<<", targetID)
+						champName := m.resolveChampionDisplayName(targetID)
+						m.AddLog("success", "[大乱斗秒抢] >>> 已自动从备选池抢到本命英雄：【%s】(ID: %d)！<<<", champName, targetID)
+						hudtoast.ShowOverLOL("秒抢成功", fmt.Sprintf("已为你换到【%s】", champName), hudtoast.KindSuccess, 2600*time.Millisecond)
 						if m.eventEmitter != nil {
-							m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": targetID})
+							m.eventEmitter("aram:bench_swapped", map[string]interface{}{"championId": targetID, "championName": champName})
 						}
 					}
 				} else if time.Since(lastErrLogAt) >= 3*time.Second {
@@ -1139,8 +1144,19 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 				}
 			} else if targetID != lastAlerted {
 				lastAlerted = targetID
-				m.AddLog("warn", "[大乱斗提醒] 备选池出现你的本命英雄 (ID: %d)，快手速换取！", targetID)
+				champName := m.resolveChampionDisplayName(targetID)
+				m.AddLog("warn", "[大乱斗提醒] 备选池出现你的本命英雄【%s】(ID: %d)，快手速换取！", champName, targetID)
+				hudtoast.ShowOverLOL("本命出现", fmt.Sprintf("备选池出现【%s】", champName), hudtoast.KindWarn, 2800*time.Millisecond)
 			}
 		}
 	}
+}
+
+func (m *Manager) resolveChampionDisplayName(id int) string {
+	for _, opt := range m.GetChampionOptions() {
+		if opt.ID == id && strings.TrimSpace(opt.Name) != "" {
+			return opt.Name
+		}
+	}
+	return fmt.Sprintf("英雄#%d", id)
 }
