@@ -3,6 +3,8 @@ package vbcable
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,8 +16,34 @@ import (
 )
 
 var vbCableDownloadURLs = []string{
+	// 1. GitCode domestic China mirror (base64 OpenAPI v5)
+	"https://api.gitcode.com/api/v5/repos/mengjio007/lol-tool/contents/drivers/VBCABLE_Driver_Pack46.zip?ref=main",
+	// 2. Domestic GitHub raw mirror (direct application/zip)
+	"https://gh-proxy.com/https://raw.githubusercontent.com/mengjio007/LOL-tool/release/2.0-games/internal/vbcable/VBCABLE_Driver_Pack46.zip",
+	// 3. Official VB-Audio fallback
 	"https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip",
 	"https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip",
+}
+
+func isValidZipBytes(b []byte) bool {
+	return len(b) > 100*1024 && b[0] == 'P' && b[1] == 'K' && b[2] == 0x03 && b[3] == 0x04
+}
+
+func decodeMaybeGitCodeBase64(b []byte) []byte {
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		var payload struct {
+			Content  string `json:"content"`
+			Encoding string `json:"encoding"`
+		}
+		if err := json.Unmarshal(trimmed, &payload); err == nil && strings.EqualFold(payload.Encoding, "base64") && payload.Content != "" {
+			clean := strings.ReplaceAll(strings.ReplaceAll(payload.Content, "\n", ""), "\r", "")
+			if decoded, err := base64.StdEncoding.DecodeString(clean); err == nil {
+				return decoded
+			}
+		}
+	}
+	return b
 }
 
 // InstallBundledVBCable downloads the official VB-Cable driver pack on demand (zero main-binary bloat),
@@ -47,12 +75,17 @@ func InstallBundledVBCable() error {
 			}
 			b, readErr := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024))
 			resp.Body.Close()
-			if readErr == nil && resp.StatusCode == http.StatusOK && len(b) > 100*1024 {
-				zipBytes = b
-				_ = os.MkdirAll(filepath.Dir(zipCachePath), 0755)
-				_ = os.WriteFile(zipCachePath, b, 0644)
-				lastErr = nil
-				break
+			if readErr == nil && resp.StatusCode == http.StatusOK {
+				decoded := decodeMaybeGitCodeBase64(b)
+				if isValidZipBytes(decoded) {
+					zipBytes = decoded
+					_ = os.MkdirAll(filepath.Dir(zipCachePath), 0755)
+					_ = os.WriteFile(zipCachePath, decoded, 0644)
+					lastErr = nil
+					break
+				}
+				lastErr = fmt.Errorf("返回内容非有效 ZIP 压缩包")
+				continue
 			}
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
