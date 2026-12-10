@@ -536,7 +536,7 @@ func measureDynamicIslandWidth(hdc uintptr, scale float32, badge, prefix, highli
 	sc := func(v float32) float32 { return v * scale }
 	var fontBadge, fontRegular, fontHighlight uintptr
 	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(12.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
-	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(14.0)), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
+	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(13.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
 	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(14.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
 	if fontBadge != 0 {
 		defer procGdipDeleteFont.Call(fontBadge)
@@ -676,7 +676,7 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, 
 
 	var fontBadge, fontRegular, fontHighlight uintptr
 	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(12.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(14.0)), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(13.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
 	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(14.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
 	if fontBadge != 0 {
 		defer procGdipDeleteFont.Call(fontBadge)
