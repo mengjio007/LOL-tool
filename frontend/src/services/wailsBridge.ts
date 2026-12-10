@@ -743,6 +743,7 @@ declare global {
           NovelRemoveShelfBook: (id: string) => Promise<void>;
           NovelImportLocalTXT: () => Promise<NovelShelfBook>;
           PreviewAramHUDToast: () => Promise<void>;
+          GetMatchDetail: (gameID: number) => Promise<MatchDetail | null>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
           DownloadAndApplyUpdate: (downloadUrl: string) => Promise<void>;
@@ -1928,7 +1929,45 @@ export const WailsBridge = {
       await window.go.main.App.PreviewAramHUDToast();
     }
   },
+
+  async getMatchDetail(gameID: number): Promise<MatchDetail | null> {
+    if (window.go?.main?.App?.GetMatchDetail) {
+      return await window.go.main.App.GetMatchDetail(gameID);
+    }
+    return null;
+  },
 };
+
+export interface MatchDetailPlayer {
+  summonerName: string;
+  puuid: string;
+  teamId: number;
+  championId: number;
+  championName: string;
+  champLevel: number;
+  win: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damageDealt: number;
+  damageTaken: number;
+  damagePercent: number;
+  goldEarned: number;
+  cs: number;
+  items: number[];
+  multiKill?: string;
+}
+
+export interface MatchDetail {
+  gameId: number;
+  queueName: string;
+  gameDuration: number;
+  blueWin: boolean;
+  blueKills: number;
+  redKills: number;
+  blueTeam: MatchDetailPlayer[];
+  redTeam: MatchDetailPlayer[];
+}
 
 export interface NovelBookSource {
   id: string;

@@ -352,6 +352,13 @@ func (a *App) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, erro
 	return a.manager.SearchPlayerAnalysis(query)
 }
 
+func (a *App) GetMatchDetail(gameID int64) (*analysis.MatchDetail, error) {
+	if a.manager == nil {
+		return nil, nil
+	}
+	return a.manager.GetMatchDetail(gameID)
+}
+
 func (a *App) CloseApp() {
 	if a.ctx != nil {
 		wailsRuntime.Quit(a.ctx)

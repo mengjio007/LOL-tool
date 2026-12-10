@@ -1993,3 +1993,173 @@ func (a *Analyzer) GetChampionOptions() []ChampionOption {
 	}
 	return DefaultAramChampions
 }
+
+// MatchDetailPlayer represents one of the 10 participants inside a full match breakdown.
+type MatchDetailPlayer struct {
+	SummonerName  string  `json:"summonerName"`
+	Puuid         string  `json:"puuid"`
+	TeamID        int     `json:"teamId"` // 100 = blue, 200 = red
+	ChampionID    int     `json:"championId"`
+	ChampionName  string  `json:"championName"`
+	ChampLevel    int     `json:"champLevel"`
+	Win           bool    `json:"win"`
+	Kills         int     `json:"kills"`
+	Deaths        int     `json:"deaths"`
+	Assists       int     `json:"assists"`
+	DamageDealt   int     `json:"damageDealt"`
+	DamageTaken   int     `json:"damageTaken"`
+	DamagePercent float64 `json:"damagePercent"`
+	GoldEarned    int     `json:"goldEarned"`
+	CS            int     `json:"cs"`
+	Items         []int   `json:"items"`
+	MultiKill     string  `json:"multiKill,omitempty"`
+}
+
+// MatchDetail holds full 10-player stats & builds for a single match.
+type MatchDetail struct {
+	GameID       int64               `json:"gameId"`
+	QueueName    string              `json:"queueName"`
+	GameDuration int                 `json:"gameDuration"`
+	BlueWin      bool                `json:"blueWin"`
+	BlueKills    int                 `json:"blueKills"`
+	RedKills     int                 `json:"redKills"`
+	BlueTeam     []MatchDetailPlayer `json:"blueTeam"`
+	RedTeam      []MatchDetailPlayer `json:"redTeam"`
+}
+
+// GetMatchDetail fetches the complete 10-player scoreboard & item builds for a match via LCU.
+func (a *Analyzer) GetMatchDetail(gameID int64) (*MatchDetail, error) {
+	if a == nil || a.client == nil {
+		return nil, fmt.Errorf("未连接英雄联盟客户端")
+	}
+	status, body, err := a.client.Request(http.MethodGet, fmt.Sprintf("/lol-match-history/v1/games/%d", gameID), nil)
+	if err != nil {
+		return nil, fmt.Errorf("拉取对局详情失败: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("对局详情接口返回 HTTP %d", status)
+	}
+
+	var raw struct {
+		GameID       int64  `json:"gameId"`
+		QueueID      int    `json:"queueId"`
+		GameMode     string `json:"gameMode"`
+		GameDuration int    `json:"gameDuration"`
+		Participants []struct {
+			ParticipantID int `json:"participantId"`
+			TeamID        int `json:"teamId"`
+			ChampionID    int `json:"championId"`
+			Stats         struct {
+				Win                         bool `json:"win"`
+				Kills                       int  `json:"kills"`
+				Deaths                      int  `json:"deaths"`
+				Assists                     int  `json:"assists"`
+				TotalDamageDealtToChampions int  `json:"totalDamageDealtToChampions"`
+				TotalDamageTaken            int  `json:"totalDamageTaken"`
+				GoldEarned                  int  `json:"goldEarned"`
+				TotalMinionsKilled          int  `json:"totalMinionsKilled"`
+				NeutralMinionsKilled        int  `json:"neutralMinionsKilled"`
+				ChampLevel                  int  `json:"champLevel"`
+				Item0                       int  `json:"item0"`
+				Item1                       int  `json:"item1"`
+				Item2                       int  `json:"item2"`
+				Item3                       int  `json:"item3"`
+				Item4                       int  `json:"item4"`
+				Item5                       int  `json:"item5"`
+				Item6                       int  `json:"item6"`
+				PentaKills                  int  `json:"pentaKills"`
+				QuadraKills                 int  `json:"quadraKills"`
+				TripleKills                 int  `json:"tripleKills"`
+			} `json:"stats"`
+		} `json:"participants"`
+		ParticipantIdentities []struct {
+			ParticipantID int `json:"participantId"`
+			Player        struct {
+				Puuid        string `json:"puuid"`
+				GameName     string `json:"gameName"`
+				TagLine      string `json:"tagLine"`
+				SummonerName string `json:"summonerName"`
+			} `json:"player"`
+		} `json:"participantIdentities"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("解析对局详情失败: %w", err)
+	}
+
+	idName := make(map[int]string)
+	idPuuid := make(map[int]string)
+	for _, pi := range raw.ParticipantIdentities {
+		name := strings.TrimSpace(pi.Player.SummonerName)
+		if pi.Player.GameName != "" {
+			if pi.Player.TagLine != "" {
+				name = pi.Player.GameName + "#" + pi.Player.TagLine
+			} else {
+				name = pi.Player.GameName
+			}
+		}
+		if name == "" {
+			name = fmt.Sprintf("玩家#%d", pi.ParticipantID)
+		}
+		idName[pi.ParticipantID] = name
+		idPuuid[pi.ParticipantID] = pi.Player.Puuid
+	}
+
+	teamDmg := map[int]int{100: 0, 200: 0}
+	for _, p := range raw.Participants {
+		teamDmg[p.TeamID] += p.Stats.TotalDamageDealtToChampions
+	}
+
+	detail := &MatchDetail{
+		GameID:       raw.GameID,
+		QueueName:    queueIDToName(raw.QueueID, raw.GameMode),
+		GameDuration: raw.GameDuration,
+		BlueTeam:     make([]MatchDetailPlayer, 0, 5),
+		RedTeam:      make([]MatchDetailPlayer, 0, 5),
+	}
+
+	for _, p := range raw.Participants {
+		multi := ""
+		if p.Stats.PentaKills > 0 {
+			multi = "五杀"
+		} else if p.Stats.QuadraKills > 0 {
+			multi = "四杀"
+		} else if p.Stats.TripleKills > 0 {
+			multi = "三杀"
+		}
+		pct := 0.0
+		if td := teamDmg[p.TeamID]; td > 0 {
+			pct = float64(p.Stats.TotalDamageDealtToChampions) * 100.0 / float64(td)
+		}
+		entry := MatchDetailPlayer{
+			SummonerName:  idName[p.ParticipantID],
+			Puuid:         idPuuid[p.ParticipantID],
+			TeamID:        p.TeamID,
+			ChampionID:    p.ChampionID,
+			ChampionName:  a.getChampionName(p.ChampionID),
+			ChampLevel:    p.Stats.ChampLevel,
+			Win:           p.Stats.Win,
+			Kills:         p.Stats.Kills,
+			Deaths:        p.Stats.Deaths,
+			Assists:       p.Stats.Assists,
+			DamageDealt:   p.Stats.TotalDamageDealtToChampions,
+			DamageTaken:   p.Stats.TotalDamageTaken,
+			DamagePercent: pct,
+			GoldEarned:    p.Stats.GoldEarned,
+			CS:            p.Stats.TotalMinionsKilled + p.Stats.NeutralMinionsKilled,
+			Items:         []int{p.Stats.Item0, p.Stats.Item1, p.Stats.Item2, p.Stats.Item3, p.Stats.Item4, p.Stats.Item5, p.Stats.Item6},
+			MultiKill:     multi,
+		}
+		if p.TeamID == 100 {
+			if p.Stats.Win {
+				detail.BlueWin = true
+			}
+			detail.BlueKills += p.Stats.Kills
+			detail.BlueTeam = append(detail.BlueTeam, entry)
+		} else {
+			detail.RedKills += p.Stats.Kills
+			detail.RedTeam = append(detail.RedTeam, entry)
+		}
+	}
+
+	return detail, nil
+}

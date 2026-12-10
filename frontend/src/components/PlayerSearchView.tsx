@@ -13,8 +13,10 @@ import {
   History,
   X,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import type { PlayerAnalysis, SummonerInfo } from '../services/wailsBridge';
+import type { PlayerAnalysis, SummonerInfo, MatchDetail, MatchDetailPlayer } from '../services/wailsBridge';
 import { WailsBridge } from '../services/wailsBridge';
 import type { translations } from '../i18n/translations';
 
@@ -55,6 +57,29 @@ export function PlayerSearchView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<PlayerAnalysis | null>(null);
   const [queueFilter, setQueueFilter] = useState<string>('all');
+  const [expandedGameId, setExpandedGameId] = useState<number | null>(null);
+  const [matchDetailCache, setMatchDetailCache] = useState<Record<number, MatchDetail>>({});
+  const [loadingGameId, setLoadingGameId] = useState<number | null>(null);
+
+  const toggleMatchDetail = async (gameId: number) => {
+    if (expandedGameId === gameId) {
+      setExpandedGameId(null);
+      return;
+    }
+    setExpandedGameId(gameId);
+    if (matchDetailCache[gameId]) return;
+    setLoadingGameId(gameId);
+    try {
+      const detail = await WailsBridge.getMatchDetail(gameId);
+      if (detail) {
+        setMatchDetailCache((prev) => ({ ...prev, [gameId]: detail }));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingGameId((cur) => (cur === gameId ? null : cur));
+    }
+  };
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('lol_helper_recent_searches');
@@ -517,15 +542,121 @@ export function PlayerSearchView({
                     const kdaVal = m.deaths > 0 ? ((m.kills + m.assists) / m.deaths).toFixed(1) : 'Perfect';
                     const coreItems = (m.items || []).slice(0, 6);
                     const trinket = (m.items || [])[6] || 0;
+                    const isExpanded = expandedGameId === m.gameId;
+                    const detail = matchDetailCache[m.gameId];
+                    const isLoadingThis = loadingGameId === m.gameId;
+
+                    const renderTeamBlock = (label: string, won: boolean, kills: number, players: MatchDetailPlayer[], accent: 'blue' | 'red') => (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10.5px] px-1">
+                          <span className={`font-bold ${accent === 'blue' ? 'text-sky-400' : 'text-rose-400'}`}>
+                            {label} · {won ? '胜利' : '失败'}
+                          </span>
+                          <span className="font-mono text-slate-400">总击杀 {kills}</span>
+                        </div>
+                        <div className="space-y-1">
+                          {players.map((pl, pIdx) => {
+                            const isViewed =
+                              (result.puuid && pl.puuid && pl.puuid === result.puuid) ||
+                              pl.summonerName === result.summonerName;
+                            const pItems = (pl.items || []).slice(0, 6);
+                            const pTrinket = (pl.items || [])[6] || 0;
+                            return (
+                              <div
+                                key={`${pl.puuid || pl.summonerName}-${pIdx}`}
+                                className={`px-2 py-1.5 rounded-lg flex flex-wrap items-center justify-between gap-2 text-[11px] border ${
+                                  isViewed
+                                    ? 'bg-sky-500/12 border-sky-400/40'
+                                    : 'bg-black/25 border-white/[0.05]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-[155px] max-w-[200px]">
+                                  <span className="text-[10px] font-mono text-slate-400 w-7 shrink-0">Lv.{pl.champLevel}</span>
+                                  <div className="min-w-0">
+                                    <button
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        setQuery(pl.summonerName);
+                                        setExpandedGameId(null);
+                                        handleSearch(pl.summonerName);
+                                      }}
+                                      className="font-semibold text-white hover:text-sky-400 truncate block max-w-[140px] text-left cursor-pointer"
+                                      title={`点击查询 ${pl.summonerName} 的战绩`}
+                                    >
+                                      {pl.summonerName}
+                                    </button>
+                                    <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                      <span>{pl.championName}</span>
+                                      {pl.multiKill && (
+                                        <span className="px-1 rounded bg-purple-500/20 text-purple-300 text-[9px]">{pl.multiKill}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="font-mono text-[11px] min-w-[115px] text-center">
+                                  <div className="text-white font-semibold">
+                                    {pl.kills}/<span className="text-rose-400">{pl.deaths}</span>/{pl.assists}
+                                  </div>
+                                  <div className="text-[9.5px] text-slate-400">
+                                    伤 {(pl.damageDealt / 1000).toFixed(1)}k ({pl.damagePercent.toFixed(0)}%) · 刀 {pl.cs}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  {pItems.map((iid, ii) => (
+                                    <div
+                                      key={ii}
+                                      className="w-6 h-6 rounded bg-black/40 border border-white/10 overflow-hidden shrink-0"
+                                    >
+                                      {iid > 0 && (
+                                        <img
+                                          src={`https://game.gtimg.cn/images/lol/act/img/item/${iid}.png`}
+                                          alt=""
+                                          loading="lazy"
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                          }}
+                                        />
+                                      )}
+                                    </div>
+                                  ))}
+                                  <div className="w-5 h-5 rounded-full bg-black/40 border border-amber-500/30 overflow-hidden shrink-0 ml-0.5">
+                                    {pTrinket > 0 && (
+                                      <img
+                                        src={`https://game.gtimg.cn/images/lol/act/img/item/${pTrinket}.png`}
+                                        alt=""
+                                        loading="lazy"
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+
                     return (
                       <div
                         key={`${m.gameId}-${idx}`}
-                        className={`rounded-xl border p-2.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                        className={`rounded-xl border transition-colors overflow-hidden ${
                           m.win
                             ? 'bg-emerald-500/[0.06] border-emerald-500/20'
                             : 'bg-rose-500/[0.06] border-rose-500/20'
                         }`}
                       >
+                        <div
+                          onClick={() => toggleMatchDetail(m.gameId)}
+                          className="p-2.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.02]"
+                          title="点击展开全场 10 人战绩与出装"
+                        >
                         {/* Left: Win/Loss + Champion + Mode */}
                         <div className="flex items-center gap-2.5 min-w-[165px]">
                           <div
@@ -581,7 +712,7 @@ export function PlayerSearchView({
                           </div>
                         </div>
 
-                        {/* Right: 6 Core Item Slots + 1 Trinket Slot (QQ Official LOL CDN) */}
+                        {/* Right: 6 Core Item Slots + 1 Trinket Slot + Expand Chevron */}
                         <div className="flex items-center gap-1 shrink-0">
                           {coreItems.map((itemId, sIdx) => (
                             <div
@@ -618,7 +749,35 @@ export function PlayerSearchView({
                               />
                             )}
                           </div>
+                          <span className="ml-1 text-slate-400">
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </span>
                         </div>
+                        </div>
+
+                        {/* Expanded 10-Player Full Match Scoreboard */}
+                        {isExpanded && (
+                          <div className="px-3 pb-3 pt-2 border-t border-white/[0.06] bg-black/20 space-y-3">
+                            {isLoadingThis ? (
+                              <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-400">
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>正在加载全场 10 人战绩与出装...</span>
+                              </div>
+                            ) : detail ? (
+                              <>
+                                {renderTeamBlock('蓝色方', detail.blueWin, detail.blueKills, detail.blueTeam, 'blue')}
+                                {renderTeamBlock('红色方', !detail.blueWin, detail.redKills, detail.redTeam, 'red')}
+                                <div className="text-[10px] text-slate-500 text-right">
+                                  提示：点击任意玩家 ID 可直接跳转查询其近期战绩
+                                </div>
+                              </>
+                            ) : (
+                              <div className="py-3 text-center text-xs text-slate-400">
+                                未获取到本局详细数据（请确认 LOL 客户端在线）
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

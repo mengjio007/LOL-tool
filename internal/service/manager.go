@@ -939,6 +939,17 @@ func (m *Manager) SearchPlayerAnalysis(query string) (*analysis.PlayerAnalysis, 
 	return analyzer.SearchAndAnalyzePlayer(query)
 }
 
+func (m *Manager) GetMatchDetail(gameID int64) (*analysis.MatchDetail, error) {
+	m.mu.RLock()
+	analyzer := m.analyzer
+	m.mu.RUnlock()
+
+	if analyzer == nil {
+		return nil, fmt.Errorf("英雄联盟客户端未连接，请先启动游戏客户端")
+	}
+	return analyzer.GetMatchDetail(gameID)
+}
+
 func (m *Manager) GetTodayStats() (*analysis.TodayStats, error) {
 	m.mu.RLock()
 	analyzer := m.analyzer
