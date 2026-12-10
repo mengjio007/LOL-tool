@@ -23,6 +23,62 @@ type ChampionStat struct {
 	WinRate      float64 `json:"winRate"`
 }
 
+type RecentMatchItem struct {
+	GameID       int64  `json:"gameId"`
+	QueueID      int    `json:"queueId"`
+	QueueName    string `json:"queueName"`
+	GameMode     string `json:"gameMode"`
+	GameCreation int64  `json:"gameCreation"`
+	GameDuration int    `json:"gameDuration"`
+	ChampionID   int    `json:"championId"`
+	ChampionName string `json:"championName"`
+	ChampLevel   int    `json:"champLevel"`
+	Win          bool   `json:"win"`
+	Kills        int    `json:"kills"`
+	Deaths       int    `json:"deaths"`
+	Assists      int    `json:"assists"`
+	DamageDealt  int    `json:"damageDealt"`
+	DamageTaken  int    `json:"damageTaken"`
+	GoldEarned   int    `json:"goldEarned"`
+	CS           int    `json:"cs"`
+	Items        []int  `json:"items"`
+	MultiKill    string `json:"multiKill,omitempty"`
+}
+
+func queueIDToName(queueID int, gameMode string) string {
+	switch queueID {
+	case 420:
+		return "单双排位"
+	case 440:
+		return "灵活组排"
+	case 450:
+		return "极地大乱斗"
+	case 430, 400:
+		return "匹配模式"
+	case 1700:
+		return "斗魂竞技场"
+	case 900, 1900:
+		return "无限火力"
+	case 1020:
+		return "克隆模式"
+	}
+	switch strings.ToUpper(gameMode) {
+	case "ARAM":
+		return "极地大乱斗"
+	case "CHERRY":
+		return "斗魂竞技场"
+	case "URF":
+		return "无限火力"
+	case "CLASSIC":
+		return "召唤师峡谷"
+	default:
+		if gameMode != "" {
+			return gameMode
+		}
+		return "常规对局"
+	}
+}
+
 type PlayerAnalysis struct {
 	SummonerID       int64          `json:"summonerId"`
 	Puuid            string         `json:"puuid"`
@@ -64,9 +120,10 @@ type PlayerAnalysis struct {
 	Streak           int            `json:"streak"`          // 当前连胜(>0)或连败(<0)
 	IsTilted         bool           `json:"isTilted"`        // 是否当天连败破防
 
-	Tags             []string       `json:"tags"`
-	TopChampions     []ChampionStat `json:"topChampions"`
-	PremadeGroup     string         `json:"premadeGroup"` // "A", "B", ... when premade squad detected
+	Tags             []string          `json:"tags"`
+	TopChampions     []ChampionStat    `json:"topChampions"`
+	RecentMatches    []RecentMatchItem `json:"recentMatches"`
+	PremadeGroup     string            `json:"premadeGroup"` // "A", "B", ... when premade squad detected
 	PremadeSize      int            `json:"premadeSize"`  // 2, 3, 4, 5
 	UserTag          string         `json:"userTag"`      // "carry", "troll", "toxic", "afk", "note"
 	UserNote         string         `json:"userNote"`
@@ -422,7 +479,9 @@ func (a *Analyzer) AnalyzePlayer(summonerID int64, puuid, name, team, role strin
 		Games struct {
 			Games []struct {
 				GameID       int64  `json:"gameId"`
+				QueueID      int    `json:"queueId"`
 				GameMode     string `json:"gameMode"`
+				GameCreation int64  `json:"gameCreation"`
 				GameDuration int    `json:"gameDuration"`
 				Participants []struct {
 					ParticipantID int `json:"participantId"`
@@ -446,6 +505,10 @@ func (a *Analyzer) AnalyzePlayer(summonerID int64, puuid, name, team, role strin
 						Item4                       int  `json:"item4"`
 						Item5                       int  `json:"item5"`
 						Item6                       int  `json:"item6"`
+						GoldEarned                  int  `json:"goldEarned"`
+						TotalMinionsKilled          int  `json:"totalMinionsKilled"`
+						NeutralMinionsKilled        int  `json:"neutralMinionsKilled"`
+						ChampLevel                  int  `json:"champLevel"`
 						PentaKills                  int  `json:"pentaKills"`
 						QuadraKills                 int  `json:"quadraKills"`
 						TripleKills                 int  `json:"tripleKills"`
@@ -662,6 +725,36 @@ func (a *Analyzer) AnalyzePlayer(summonerID int64, puuid, name, team, role strin
 				if p.Stats.Win {
 					cStat.Wins++
 				}
+
+				multi := ""
+				if p.Stats.PentaKills > 0 {
+					multi = "五杀"
+				} else if p.Stats.QuadraKills > 0 {
+					multi = "四杀"
+				} else if p.Stats.TripleKills > 0 {
+					multi = "三杀"
+				}
+				res.RecentMatches = append(res.RecentMatches, RecentMatchItem{
+					GameID:       g.GameID,
+					QueueID:      g.QueueID,
+					QueueName:    queueIDToName(g.QueueID, g.GameMode),
+					GameMode:     g.GameMode,
+					GameCreation: g.GameCreation,
+					GameDuration: g.GameDuration,
+					ChampionID:   p.ChampionID,
+					ChampionName: a.getChampionName(p.ChampionID),
+					ChampLevel:   p.Stats.ChampLevel,
+					Win:          p.Stats.Win,
+					Kills:        p.Stats.Kills,
+					Deaths:       p.Stats.Deaths,
+					Assists:      p.Stats.Assists,
+					DamageDealt:  p.Stats.TotalDamageDealtToChampions,
+					DamageTaken:  p.Stats.TotalDamageTaken,
+					GoldEarned:   p.Stats.GoldEarned,
+					CS:           p.Stats.TotalMinionsKilled + p.Stats.NeutralMinionsKilled,
+					Items:        []int{p.Stats.Item0, p.Stats.Item1, p.Stats.Item2, p.Stats.Item3, p.Stats.Item4, p.Stats.Item5, p.Stats.Item6},
+					MultiKill:    multi,
+				})
 				break
 			}
 		}

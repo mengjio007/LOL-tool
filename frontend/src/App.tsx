@@ -250,6 +250,7 @@ export default function App() {
   const [isExportingCard, setIsExportingCard] = useState(false);
   const [sysHealth, setSysHealth] = useState<SystemHealth | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const [selfSearchToken, setSelfSearchToken] = useState(0);
   const [lastBreakAt, setLastBreakAt] = useState<number>(() => Date.now());
   const [elapsedBreakMins, setElapsedBreakMins] = useState<number>(0);
   const [showBreakBanner, setShowBreakBanner] = useState(false);
@@ -1214,7 +1215,18 @@ export default function App() {
           {/* Context-Aware Status Card */}
           <div className="px-3 pb-3">
             {activeWorkspace === 'lol' ? (
-              <div className="rounded-xl p-2.5 surface-inset space-y-1.5">
+              <div
+                onClick={() => {
+                  if (status.connected) {
+                    setActiveTab('search');
+                    setSelfSearchToken((n) => n + 1);
+                  }
+                }}
+                title={status.connected ? (lang === 'en' ? 'Click to view my match history & builds' : '点击一键查看我的近期战绩与出装') : undefined}
+                className={`rounded-xl p-2.5 surface-inset space-y-1.5 transition-all ${
+                  status.connected ? 'cursor-pointer hover:border-[var(--theme-primary)]/50' : ''
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
@@ -3065,6 +3077,7 @@ export default function App() {
             clientConnected={status.connected}
             currentSummoner={status.summoner}
             onViewAlgorithm={() => openSettings('algorithm')}
+            autoLoadSelfToken={selfSearchToken}
           />
         )}
 

@@ -479,6 +479,28 @@ export interface LogEntry {
   message: string;
 }
 
+export interface RecentMatchItem {
+  gameId: number;
+  queueId: number;
+  queueName: string;
+  gameMode: string;
+  gameCreation: number;
+  gameDuration: number;
+  championId: number;
+  championName: string;
+  champLevel: number;
+  win: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damageDealt: number;
+  damageTaken: number;
+  goldEarned: number;
+  cs: number;
+  items: number[];
+  multiKill?: string;
+}
+
 export interface ChampionStat {
   championId: number;
   championName: string;
@@ -525,6 +547,7 @@ export interface PlayerAnalysis {
   isTilted?: boolean;
   tags: string[];
   topChampions: ChampionStat[];
+  recentMatches?: RecentMatchItem[];
   premadeGroup?: string;
   premadeSize?: number;
   userTag?: string;

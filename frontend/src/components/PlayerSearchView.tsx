@@ -23,6 +23,24 @@ interface PlayerSearchViewProps {
   clientConnected: boolean;
   currentSummoner?: SummonerInfo | null;
   onViewAlgorithm: () => void;
+  autoLoadSelfToken?: number;
+}
+
+function formatMatchDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}分${String(s).padStart(2, '0')}秒`;
+}
+
+function formatRelativeTime(ms: number): string {
+  if (!ms) return '';
+  const diffMin = Math.floor((Date.now() - ms) / 60000);
+  if (diffMin < 1) return '刚刚';
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}小时前`;
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export function PlayerSearchView({
@@ -30,11 +48,13 @@ export function PlayerSearchView({
   clientConnected,
   currentSummoner,
   onViewAlgorithm,
+  autoLoadSelfToken = 0,
 }: PlayerSearchViewProps) {
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<PlayerAnalysis | null>(null);
+  const [queueFilter, setQueueFilter] = useState<string>('all');
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('lol_helper_recent_searches');
@@ -90,8 +110,15 @@ export function PlayerSearchView({
 
   const handleSearchSelf = () => {
     setQuery('');
+    setQueueFilter('all');
     handleSearch('');
   };
+
+  useEffect(() => {
+    if (autoLoadSelfToken > 0 && clientConnected) {
+      handleSearchSelf();
+    }
+  }, [autoLoadSelfToken, clientConnected]);
 
   // If user hits Enter
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -446,6 +473,159 @@ export function PlayerSearchView({
               </div>
             </div>
           )}
+          {/* Recent Match History with 6+1 Item Builds, Damage, Gold, CS & Mode Filter */}
+          {result.recentMatches && result.recentMatches.length > 0 && (() => {
+            const allMatches = result.recentMatches;
+            const modes = Array.from(new Set(allMatches.map((m) => m.queueName || '常规对局')));
+            const filtered = queueFilter === 'all' ? allMatches : allMatches.filter((m) => (m.queueName || '常规对局') === queueFilter);
+            return (
+              <div className="rounded-xl bg-[#0b0f17]/40 border border-white/[0.06] p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5 text-amber-400" />
+                    <span>近期对局明细与出装（{filtered.length} 场）</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      onClick={() => setQueueFilter('all')}
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] cursor-pointer transition-colors ${
+                        queueFilter === 'all'
+                          ? 'bg-[var(--theme-primary)] text-white font-semibold'
+                          : 'bg-white/[0.05] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {modes.map((md) => (
+                      <button
+                        key={md}
+                        onClick={() => setQueueFilter(md)}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] cursor-pointer transition-colors ${
+                          queueFilter === md
+                            ? 'bg-[var(--theme-primary)] text-white font-semibold'
+                            : 'bg-white/[0.05] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {md}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {filtered.map((m, idx) => {
+                    const kdaVal = m.deaths > 0 ? ((m.kills + m.assists) / m.deaths).toFixed(1) : 'Perfect';
+                    const coreItems = (m.items || []).slice(0, 6);
+                    const trinket = (m.items || [])[6] || 0;
+                    return (
+                      <div
+                        key={`${m.gameId}-${idx}`}
+                        className={`rounded-xl border p-2.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                          m.win
+                            ? 'bg-emerald-500/[0.06] border-emerald-500/20'
+                            : 'bg-rose-500/[0.06] border-rose-500/20'
+                        }`}
+                      >
+                        {/* Left: Win/Loss + Champion + Mode */}
+                        <div className="flex items-center gap-2.5 min-w-[165px]">
+                          <div
+                            className={`w-1 self-stretch rounded-full shrink-0 ${
+                              m.win ? 'bg-emerald-400' : 'bg-rose-400'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded ${
+                                  m.win ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                                }`}
+                              >
+                                {m.win ? '胜利' : '失败'}
+                              </span>
+                              <span className="text-xs font-bold text-white truncate">{m.championName}</span>
+                              {m.champLevel > 0 && (
+                                <span className="text-[10px] font-mono text-slate-400">Lv.{m.champLevel}</span>
+                              )}
+                              {m.multiKill && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-semibold">
+                                  {m.multiKill}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1.5 font-mono">
+                              <span className="font-sans">{m.queueName}</span>
+                              <span>·</span>
+                              <span>{formatMatchDuration(m.gameDuration)}</span>
+                              {m.gameCreation > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-sans">{formatRelativeTime(m.gameCreation)}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Middle: KDA + Combat Metrics */}
+                        <div className="flex flex-col items-start sm:items-center min-w-[120px]">
+                          <div className="text-xs font-bold font-mono text-white">
+                            <span>{m.kills}</span>
+                            <span className="text-slate-500 mx-0.5">/</span>
+                            <span className="text-rose-400">{m.deaths}</span>
+                            <span className="text-slate-500 mx-0.5">/</span>
+                            <span>{m.assists}</span>
+                            <span className="ml-1.5 text-[10px] text-sky-400 font-normal">({kdaVal})</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                            伤 {(m.damageDealt / 1000).toFixed(1)}k · 经 {(m.goldEarned / 1000).toFixed(1)}k · 刀 {m.cs}
+                          </div>
+                        </div>
+
+                        {/* Right: 6 Core Item Slots + 1 Trinket Slot (QQ Official LOL CDN) */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {coreItems.map((itemId, sIdx) => (
+                            <div
+                              key={sIdx}
+                              className="w-7 h-7 rounded-md bg-black/35 border border-white/10 overflow-hidden flex items-center justify-center shrink-0"
+                              title={itemId > 0 ? `装备 ID: ${itemId}` : '空装备格'}
+                            >
+                              {itemId > 0 && (
+                                <img
+                                  src={`https://game.gtimg.cn/images/lol/act/img/item/${itemId}.png`}
+                                  alt=""
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                  }}
+                                />
+                              )}
+                            </div>
+                          ))}
+                          <div
+                            className="w-6 h-6 rounded-full bg-black/35 border border-amber-500/30 overflow-hidden flex items-center justify-center shrink-0 ml-0.5"
+                            title={trinket > 0 ? `饰品 ID: ${trinket}` : '饰品格'}
+                          >
+                            {trinket > 0 && (
+                              <img
+                                src={`https://game.gtimg.cn/images/lol/act/img/item/${trinket}.png`}
+                                alt=""
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </section>
       )}
 
