@@ -94,7 +94,7 @@ const (
 	pmRemove         = 0x0001
 	smCxScreen       = 0
 	smoothingModeAA  = 4 // SmoothingModeAntiAlias
-	textRenderAA     = 4 // TextRenderingHintAntiAliasGridFit
+	textRenderAA     = 3 // TextRenderingHintAntiAlias (smooth grayscale AA matching WebView2 -webkit-font-smoothing)
 	unitPixel        = 2
 	fontStyleRegular = 0
 	fontStyleBold    = 1
@@ -307,20 +307,21 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 	pillH := si(44)
 	canvasH := pillH + shadowPad*2
 
-	// Generous DPI-aware width so text breathes comfortably without clipping
+	// Measure exact pill width first so left & right padding are 100% symmetrical (zero trailing blank space!)
 	prefix, highlight, suffix := splitHighlight(message)
-	totalRunes := len([]rune(badge)) + len([]rune(prefix)) + len([]rune(highlight)) + len([]rune(suffix))
-	baseW := float32(104 + totalRunes*16)
-	if highlight != "" {
-		baseW += 12
+	screenDC, _, _ := procGetDC.Call(0)
+	defer procReleaseDC.Call(0, screenDC)
+	memDC, _, _ := procCreateCompatibleDC.Call(screenDC)
+	defer procDeleteDC.Call(memDC)
+
+	measuredPillW := measureDynamicIslandWidth(memDC, scale, badge, prefix, highlight, suffix)
+	pillW := int32(math.Ceil(float64(measuredPillW)))
+	if pillW < si(180) {
+		pillW = si(180)
 	}
-	if baseW < 260 {
-		baseW = 260
+	if pillW > si(460) {
+		pillW = si(460)
 	}
-	if baseW > 480 {
-		baseW = 480
-	}
-	pillW := si(baseW)
 	canvasW := pillW + shadowPad*2
 
 	var x, y int32
@@ -347,11 +348,6 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 		return
 	}
 	defer procDestroyWindow.Call(hwnd)
-
-	screenDC, _, _ := procGetDC.Call(0)
-	defer procReleaseDC.Call(0, screenDC)
-	memDC, _, _ := procCreateCompatibleDC.Call(screenDC)
-	defer procDeleteDC.Call(memDC)
 
 	var bi bitmapInfo
 	bi.BmiHeader.BiSize = uint32(unsafe.Sizeof(bitmapInfoHeader{}))
@@ -511,6 +507,70 @@ func drawTextAt(g, font, sf uintptr, argb uint32, x, y, w, h float32, text strin
 	)
 }
 
+func createPrimaryFontFamily() uintptr {
+	for _, name := range []string{"Microsoft YaHei", "PingFang SC", "Microsoft YaHei UI", "Segoe UI"} {
+		fn, _ := syscall.UTF16PtrFromString(name)
+		var fam uintptr
+		_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fn)), 0, uintptr(unsafe.Pointer(&fam)))
+		if fam != 0 {
+			return fam
+		}
+	}
+	return 0
+}
+
+func measureDynamicIslandWidth(hdc uintptr, scale float32, badge, prefix, highlight, suffix string) float32 {
+	var g uintptr
+	if r, _, _ := procGdipCreateFromHDC.Call(hdc, uintptr(unsafe.Pointer(&g))); r != 0 || g == 0 {
+		return 280 * scale
+	}
+	defer procGdipDeleteGraphics.Call(g)
+	_, _, _ = procGdipSetTextRenderingHint.Call(g, textRenderAA)
+
+	fam := createPrimaryFontFamily()
+	if fam == 0 {
+		return 280 * scale
+	}
+	defer procGdipDeleteFontFamily.Call(fam)
+
+	sc := func(v float32) float32 { return v * scale }
+	var fontBadge, fontRegular, fontHighlight uintptr
+	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(12.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
+	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(14.0)), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
+	_, _, _ = procGdipCreateFont.Call(fam, f32bits(sc(14.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
+	if fontBadge != 0 {
+		defer procGdipDeleteFont.Call(fontBadge)
+	}
+	if fontRegular != 0 {
+		defer procGdipDeleteFont.Call(fontRegular)
+	}
+	if fontHighlight != 0 {
+		defer procGdipDeleteFont.Call(fontHighlight)
+	}
+
+	var sf uintptr
+	_, _, _ = procGdipCreateStringFormat.Call(0, 0, uintptr(unsafe.Pointer(&sf)))
+	if sf != 0 {
+		defer procGdipDeleteStringFormat.Call(sf)
+	}
+
+	w := sc(10) // left pad
+	if badge != "" && fontBadge != 0 {
+		w += measureTextWidth(g, fontBadge, sf, badge) + sc(30) + sc(10)
+	}
+	if prefix != "" && fontRegular != 0 {
+		w += measureTextWidth(g, fontRegular, sf, prefix) + sc(2)
+	}
+	if highlight != "" && fontHighlight != 0 {
+		w += measureTextWidth(g, fontHighlight, sf, highlight) + sc(2)
+	}
+	if suffix != "" && fontRegular != 0 {
+		w += measureTextWidth(g, fontRegular, sf, suffix)
+	}
+	w += sc(16) // symmetrical right pad
+	return w
+}
+
 func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, prefix, highlight, suffix string, kind Kind) {
 	var g uintptr
 	if r, _, _ := procGdipCreateFromHDC.Call(hdc, uintptr(unsafe.Pointer(&g))); r != 0 || g == 0 {
@@ -607,14 +667,8 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, 
 		_, _, _ = procGdipDeletePen.Call(outerPen)
 	}
 
-	// 4. Typography setup (Microsoft YaHei UI)
-	fontName, _ := syscall.UTF16PtrFromString("Microsoft YaHei UI")
-	var family uintptr
-	_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fontName)), 0, uintptr(unsafe.Pointer(&family)))
-	if family == 0 {
-		fb, _ := syscall.UTF16PtrFromString("Segoe UI")
-		_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fb)), 0, uintptr(unsafe.Pointer(&family)))
-	}
+	// 4. Typography setup (Microsoft YaHei — exact match with WebView2 UI font)
+	family := createPrimaryFontFamily()
 	if family == 0 {
 		return
 	}
@@ -623,7 +677,7 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, 
 	var fontBadge, fontRegular, fontHighlight uintptr
 	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(12.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
 	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(14.0)), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(15.0)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(14.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
 	if fontBadge != 0 {
 		defer procGdipDeleteFont.Call(fontBadge)
 	}
