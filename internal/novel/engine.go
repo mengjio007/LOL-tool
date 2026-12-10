@@ -54,25 +54,36 @@ func (m *Manager) ImportSourcesFromURL(rawURL string) (int, error) {
 	if u == "" {
 		u = DefaultGitCodeSourcesURL
 	}
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := &http.Client{Timeout: 45 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("Accept", "application/json, text/plain, */*")
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("拉取书源失败: %w", err)
+		return 0, fmt.Errorf("拉取书源失败（网络超时或无法连接）: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("书源地址返回 HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 15*1024*1024))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024))
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("读取书源内容中断: %w", err)
 	}
+	if resp.ContentLength > 0 && int64(len(body)) < resp.ContentLength {
+		return 0, fmt.Errorf("书源下载不完整（仅收到 %d / %d 字节），建议浏览器下载后点「导入 JSON 文件」", len(body), resp.ContentLength)
+	}
+	body = bytes.TrimPrefix(body, []byte{0xEF, 0xBB, 0xBF})
 	content := strings.TrimSpace(string(body))
+	if content == "" {
+		return 0, fmt.Errorf("书源地址返回了空内容（可能已被拦截或失效）")
+	}
+	if strings.HasPrefix(content, "<") {
+		return 0, fmt.Errorf("该链接返回的是网页 HTML 而非 JSON 书源（可能被防爬/Cloudflare 拦截），请浏览器下载为 .json 后使用「导入 JSON 文件」")
+	}
 
 	// Support GitCode / GitHub OpenAPI contents wrapper ({ "content": "<base64>", "encoding": "base64" })
 	if strings.HasPrefix(content, "{") && strings.Contains(content, `"encoding"`) {
@@ -83,7 +94,7 @@ func (m *Manager) ImportSourcesFromURL(rawURL string) (int, error) {
 		if err := json.Unmarshal(body, &wrapper); err == nil && strings.EqualFold(wrapper.Encoding, "base64") && wrapper.Content != "" {
 			cleanB64 := strings.ReplaceAll(strings.ReplaceAll(wrapper.Content, "\n", ""), "\r", "")
 			if decoded, decErr := base64.StdEncoding.DecodeString(cleanB64); decErr == nil {
-				content = string(decoded)
+				content = string(bytes.TrimPrefix(decoded, []byte{0xEF, 0xBB, 0xBF}))
 			}
 		}
 	}

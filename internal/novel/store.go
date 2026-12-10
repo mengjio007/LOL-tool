@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -115,23 +116,31 @@ func (m *Manager) ListSources() []BookSource {
 	return out
 }
 
-// ImportSourcesJSON parses a Legado 3.0 JSON array (or single JSON object) and merges by BookSourceURL.
+// ImportSourcesJSON parses a Legado 3.0 JSON array (or single JSON object) tolerantly and merges by BookSourceURL.
 func (m *Manager) ImportSourcesJSON(raw string) (int, error) {
-	trimmed := strings.TrimSpace(raw)
+	trimmed := strings.TrimSpace(strings.TrimPrefix(raw, "\uFEFF"))
 	if trimmed == "" {
 		return 0, nil
 	}
-	var incoming []BookSource
+	var rawItems []json.RawMessage
 	if strings.HasPrefix(trimmed, "[") {
-		if err := json.Unmarshal([]byte(trimmed), &incoming); err != nil {
-			return 0, err
+		if err := json.Unmarshal([]byte(trimmed), &rawItems); err != nil {
+			return 0, fmt.Errorf("JSON 不完整或格式有误 (%v)，如果是网络拉取被截断，建议先用浏览器下载为 .json 后点「导入 JSON 文件」", err)
 		}
+	} else if strings.HasPrefix(trimmed, "{") {
+		rawItems = []json.RawMessage{json.RawMessage(trimmed)}
 	} else {
-		var single BookSource
-		if err := json.Unmarshal([]byte(trimmed), &single); err != nil {
-			return 0, err
+		return 0, fmt.Errorf("内容不是有效的 Legado JSON 书源")
+	}
+
+	incoming := make([]BookSource, 0, len(rawItems))
+	for _, item := range rawItems {
+		var src BookSource
+		if err := json.Unmarshal(item, &src); err != nil {
+			// Skip individual malformed/incompatible entries instead of failing the whole bundle
+			continue
 		}
-		incoming = []BookSource{single}
+		incoming = append(incoming, src)
 	}
 
 	m.mu.Lock()
