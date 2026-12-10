@@ -41,6 +41,7 @@ var (
 	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
 	procGetDC               = user32.NewProc("GetDC")
 	procReleaseDC           = user32.NewProc("ReleaseDC")
+	procGetDpiForSystem     = user32.NewProc("GetDpiForSystem")
 	procGetModuleHandleW    = kernel32.NewProc("GetModuleHandleW")
 
 	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
@@ -282,39 +283,54 @@ func splitHighlight(msg string) (prefix, highlight, suffix string) {
 	return msg, "", ""
 }
 
+func getSystemDPIScale() float32 {
+	if procGetDpiForSystem.Find() == nil {
+		dpi, _, _ := procGetDpiForSystem.Call()
+		if dpi >= 96 && dpi <= 288 {
+			return float32(dpi) / 96.0
+		}
+	}
+	return 1.25
+}
+
 func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq uint64) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	ensureInit()
 
-	const shadowPad int32 = 10
-	const pillH int32 = 36
-	const canvasH int32 = pillH + shadowPad*2
+	scale := getSystemDPIScale()
+	s := func(v float32) float32 { return v * scale }
+	si := func(v float32) int32 { return int32(math.Round(float64(v * scale))) }
 
-	// Estimate compact pill width cleanly (tight, elegant, never bulky)
+	shadowPad := si(12)
+	pillH := si(44)
+	canvasH := pillH + shadowPad*2
+
+	// Generous DPI-aware width so text breathes comfortably without clipping
 	prefix, highlight, suffix := splitHighlight(message)
 	totalRunes := len([]rune(badge)) + len([]rune(prefix)) + len([]rune(highlight)) + len([]rune(suffix))
-	pillW := int32(72 + totalRunes*13)
+	baseW := float32(104 + totalRunes*16)
 	if highlight != "" {
-		pillW += 8
+		baseW += 12
 	}
-	if pillW < 200 {
-		pillW = 200
+	if baseW < 260 {
+		baseW = 260
 	}
-	if pillW > 400 {
-		pillW = 400
+	if baseW > 480 {
+		baseW = 480
 	}
+	pillW := si(baseW)
 	canvasW := pillW + shadowPad*2
 
 	var x, y int32
 	if lolRc, ok := FindLOLAnchorRect(); ok {
 		x = lolRc.Left + ((lolRc.Right-lolRc.Left)-canvasW)/2
-		y = lolRc.Top + 10 - shadowPad
+		y = lolRc.Top + si(14) - shadowPad
 	} else {
 		sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
 		x = (int32(sw) - canvasW) / 2
-		y = 28 - shadowPad
+		y = si(32) - shadowPad
 	}
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
@@ -353,7 +369,8 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 	oldBmp, _, _ := procSelectObject.Call(memDC, hBmp)
 	defer procSelectObject.Call(memDC, oldBmp)
 
-	renderDynamicIslandPill(memDC, float32(shadowPad), float32(shadowPad), float32(pillW), float32(pillH), badge, prefix, highlight, suffix, kind)
+	renderDynamicIslandPill(memDC, float32(shadowPad), float32(shadowPad), float32(pillW), float32(pillH), scale, badge, prefix, highlight, suffix, kind)
+	_ = s
 
 	ptSrc := point{0, 0}
 	sz := size{canvasW, canvasH}
@@ -494,7 +511,7 @@ func drawTextAt(g, font, sf uintptr, argb uint32, x, y, w, h float32, text strin
 	)
 }
 
-func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix, highlight, suffix string, kind Kind) {
+func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, prefix, highlight, suffix string, kind Kind) {
 	var g uintptr
 	if r, _, _ := procGdipCreateFromHDC.Call(hdc, uintptr(unsafe.Pointer(&g))); r != 0 || g == 0 {
 		return
@@ -503,6 +520,8 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix,
 
 	_, _, _ = procGdipSetSmoothingMode.Call(g, smoothingModeAA)
 	_, _, _ = procGdipSetTextRenderingHint.Call(g, textRenderAA)
+
+	sc := func(v float32) float32 { return v * scale }
 
 	// Curated Apple × Hextech color tokens
 	var accentDot uint32 = 0xFF34D399     // emerald-400
@@ -602,9 +621,9 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix,
 	defer procGdipDeleteFontFamily.Call(family)
 
 	var fontBadge, fontRegular, fontHighlight uintptr
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(11.0), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(12.5), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(13.0), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(12.5)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(14.0)), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(sc(15.0)), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
 	if fontBadge != 0 {
 		defer procGdipDeleteFont.Call(fontBadge)
 	}
@@ -623,13 +642,13 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix,
 		_, _, _ = procGdipSetStringFormatLineAlign.Call(sf, 1)
 	}
 
-	cursorX := px + 8
+	cursorX := px + sc(10)
 
 	// 5. Left tinted badge capsule with glowing status dot
 	if badge != "" && fontBadge != 0 {
 		bw := measureTextWidth(g, fontBadge, sf, badge)
-		capW := bw + 26
-		capH := float32(22)
+		capW := bw + sc(30)
+		capH := sc(26)
 		capY := py + (ph-capH)/2
 		capPath := makePillPath(cursorX, capY, capW, capH)
 		if capPath != 0 {
@@ -642,36 +661,37 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix,
 			_, _, _ = procGdipDeletePath.Call(capPath)
 		}
 		// Soft glowing dot inside badge
-		dotX := cursorX + 8
-		dotY := py + (ph-6)/2
+		dotSz := sc(7)
+		dotX := cursorX + sc(10)
+		dotY := py + (ph-dotSz)/2
 		var glowB, dotB uintptr
 		_, _, _ = procGdipCreateSolidFill.Call(uintptr(glowRing), uintptr(unsafe.Pointer(&glowB)))
 		if glowB != 0 {
-			_, _, _ = procGdipFillEllipse.Call(g, glowB, f32bits(dotX-2.5), f32bits(dotY-2.5), f32bits(11), f32bits(11))
+			_, _, _ = procGdipFillEllipse.Call(g, glowB, f32bits(dotX-sc(3)), f32bits(dotY-sc(3)), f32bits(dotSz+sc(6)), f32bits(dotSz+sc(6)))
 			_, _, _ = procGdipDeleteBrush.Call(glowB)
 		}
 		_, _, _ = procGdipCreateSolidFill.Call(uintptr(accentDot), uintptr(unsafe.Pointer(&dotB)))
 		if dotB != 0 {
-			_, _, _ = procGdipFillEllipse.Call(g, dotB, f32bits(dotX), f32bits(dotY), f32bits(6), f32bits(6))
+			_, _, _ = procGdipFillEllipse.Call(g, dotB, f32bits(dotX), f32bits(dotY), f32bits(dotSz), f32bits(dotSz))
 			_, _, _ = procGdipDeleteBrush.Call(dotB)
 		}
-		drawTextAt(g, fontBadge, sf, accentText, cursorX+17, capY, bw+10, capH, badge)
-		cursorX += capW + 8
+		drawTextAt(g, fontBadge, sf, accentText, cursorX+sc(21), capY, bw+sc(12), capH, badge)
+		cursorX += capW + sc(10)
 	}
 
 	// 6. Clean two-tone main text: muted prefix + crisp pure-white bold hero name
 	if prefix != "" && fontRegular != 0 {
 		wPref := measureTextWidth(g, fontRegular, sf, prefix)
-		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wPref+6, ph, prefix)
-		cursorX += wPref + 2
+		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wPref+sc(8), ph, prefix)
+		cursorX += wPref + sc(2)
 	}
 	if highlight != "" && fontHighlight != 0 {
 		wHi := measureTextWidth(g, fontHighlight, sf, highlight)
-		drawTextAt(g, fontHighlight, sf, 0xFFFFFFFF, cursorX, py, wHi+6, ph, highlight)
-		cursorX += wHi + 2
+		drawTextAt(g, fontHighlight, sf, 0xFFFFFFFF, cursorX, py, wHi+sc(8), ph, highlight)
+		cursorX += wHi + sc(2)
 	}
 	if suffix != "" && fontRegular != 0 {
 		wSuf := measureTextWidth(g, fontRegular, sf, suffix)
-		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wSuf+6, ph, suffix)
+		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wSuf+sc(8), ph, suffix)
 	}
 }
