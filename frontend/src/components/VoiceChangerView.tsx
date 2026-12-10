@@ -232,8 +232,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       await WailsBridge.startVoicePlugin();
       const st = await WailsBridge.getVoicePluginStatus();
       setPluginStatus(st);
+      const latestVb = await WailsBridge.getVBCableStatus().catch(() => vbStatus);
+      setVbStatus(latestVb);
       let vbUrl = '';
-      if (vbStatus.installed) {
+      if (latestVb.installed) {
         vbUrl = await WailsBridge.startVBCablePCMBridge().catch(() => '');
       }
       client.configureEndpoints(st.endpointUrl, vbUrl);

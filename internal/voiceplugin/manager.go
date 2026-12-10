@@ -2,6 +2,7 @@ package voiceplugin
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -348,34 +349,41 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 	}
 
 	if installSeedVC {
-		m.report("安装 PyTorch 神经网络运行库", 55, "正在安装 PyTorch / TorchAudio（有 NVIDIA 独显将自动匹配 CUDA 加速）...")
 		_, hasNV, _ := DetectGPU()
-		torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--quiet"}
 		if hasNV {
-			torchArgs = append(torchArgs, "--index-url", "https://download.pytorch.org/whl/cu121")
+			cudaMirrors := []struct {
+				name string
+				url  string
+			}{
+				{"南京大学国内镜像", "https://mirror.nju.edu.cn/pytorch/whl/cu121"},
+				{"上海交大国内镜像", "https://mirror.sjtu.edu.cn/pytorch-wheels/cu121"},
+				{"PyTorch 官方源", "https://download.pytorch.org/whl/cu121"},
+			}
+			for _, mir := range cudaMirrors {
+				m.report("安装 PyTorch CUDA 显卡加速版", 14, fmt.Sprintf("正在通过 %s 下载 PyTorch CUDA（约 2.4 GB）...", mir.name))
+				torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off", "--index-url", mir.url}
+				if err := m.runPipWithProgress(runtimePy, torchArgs, "安装 PyTorch CUDA 显卡加速版", 15, 55); err == nil {
+					break
+				}
+			}
 		} else {
-			torchArgs = append(torchArgs, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple")
+			m.report("安装 PyTorch 神经网络运行库", 14, "正在通过清华镜像下载 PyTorch / TorchAudio（CPU 兼容版）...")
+			torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple"}
+			_ = m.runPipWithProgress(runtimePy, torchArgs, "安装 PyTorch 神经网络运行库", 15, 55)
 		}
-		tCmd := exec.Command(runtimePy, torchArgs...)
-		tCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		_ = tCmd.Run()
 	}
 
-	m.report("安装 RVC 实时推理核心依赖", 76, "通过国内清华镜像源安装 FastAPI / Transformers / TorchFCPE / SciPy...")
-	pipCmd := exec.Command(runtimePy, "-m", "pip", "install", "-r", reqPath,
-		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-	pipCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if out, err := pipCmd.CombinedOutput(); err != nil {
-		wrapped := fmt.Errorf("安装核心依赖失败: %v (%s)", err, strings.TrimSpace(string(out)))
+	m.report("安装 RVC 实时推理核心依赖", 56, "通过国内清华镜像源安装 FastAPI / Transformers / TorchFCPE / SciPy...")
+	pipArgs := []string{"-m", "pip", "install", "-r", reqPath, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--progress-bar", "off"}
+	if err := m.runPipWithProgress(runtimePy, pipArgs, "安装 RVC 实时推理核心依赖", 56, 73); err != nil {
+		wrapped := fmt.Errorf("安装核心依赖失败: %v", err)
 		m.setErr(wrapped)
 		return wrapped
 	}
 
-	m.report("安装 RVC 模型合成器", 84, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
-	rvcCmd := exec.Command(runtimePy, "-m", "pip", "install", "inferrvc", "--no-deps",
-		"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-	rvcCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	_ = rvcCmd.Run()
+	m.report("安装 RVC 模型合成器", 74, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
+	rvcArgs := []string{"-m", "pip", "install", "inferrvc", "--no-deps", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--progress-bar", "off"}
+	_ = m.runPipWithProgress(runtimePy, rvcArgs, "安装 RVC 模型合成器", 74, 77)
 
 	// Pre-download ContentVec base weights (361 MB) in parallel during install so first mic start is instant!
 	if err := m.ensureContentVecAssets(dir); err != nil {
@@ -385,6 +393,75 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 
 	_ = os.WriteFile(filepath.Join(dir, ".installed"), []byte(time.Now().Format(time.RFC3339)), 0644)
 	m.report("安装完成", 100, "AI 变声插件安装成功！一键下载预设 .pth 音色后即可开麦变声")
+	return nil
+}
+
+// runPipWithProgress executes pip and streams real package download/install status into the UI progress bar.
+func (m *Manager) runPipWithProgress(pyExe string, args []string, stage string, startPct, endPct int) error {
+	cmd := exec.Command(pyExe, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	pr, pw := io.Pipe()
+	cmd.Stdout = pw
+	cmd.Stderr = pw
+	if err := cmd.Start(); err != nil {
+		pw.Close()
+		pr.Close()
+		return err
+	}
+
+	var tailErr string
+	curPct := startPct
+	span := endPct - startPct
+	if span < 1 {
+		span = 1
+	}
+	stepCount := 0
+	doneScan := make(chan struct{})
+	go func() {
+		defer close(doneScan)
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64*1024), 512*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" {
+				continue
+			}
+			low := strings.ToLower(line)
+			if strings.HasPrefix(line, "Downloading ") || strings.HasPrefix(line, "Collecting ") || strings.HasPrefix(line, "Installing collected packages") {
+				stepCount++
+				if strings.HasPrefix(line, "Installing collected packages") {
+					curPct = endPct - 1
+				} else {
+					next := startPct + (stepCount*span)/(stepCount+6)
+					if next > endPct-2 {
+						next = endPct - 2
+					}
+					if next > curPct {
+						curPct = next
+					}
+				}
+				detail := line
+				if len(detail) > 95 {
+					detail = detail[:95] + "..."
+				}
+				m.report(stage, curPct, detail)
+			} else if strings.Contains(low, "error:") {
+				tailErr = line
+			}
+		}
+	}()
+
+	err := cmd.Wait()
+	pw.Close()
+	<-doneScan
+	pr.Close()
+	if err != nil {
+		if tailErr != "" {
+			return fmt.Errorf("%v (%s)", err, tailErr)
+		}
+		return err
+	}
+	m.report(stage, endPct, stage+"完成")
 	return nil
 }
 
@@ -469,11 +546,47 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 
 	const workers = 12
 	chunkSize := (total + workers - 1) / workers
-	var downloaded int64
+	partDone := make([]int64, workers)
+	startTime := time.Now()
+	var reportMu sync.Mutex
+	lastReport := time.Time{}
 	var wg sync.WaitGroup
 	var firstErr error
 	var errOnce sync.Once
 	dlClient := &http.Client{Timeout: 10 * time.Minute}
+
+	reportParallel := func() {
+		reportMu.Lock()
+		if time.Since(lastReport) < 200*time.Millisecond {
+			reportMu.Unlock()
+			return
+		}
+		lastReport = time.Now()
+		reportMu.Unlock()
+
+		var cur int64
+		for k := 0; k < workers; k++ {
+			cur += atomic.LoadInt64(&partDone[k])
+		}
+		if cur > total {
+			cur = total
+		}
+		dlPct := float64(cur) * 100.0 / float64(total)
+		if dlPct > 100.0 {
+			dlPct = 100.0
+		}
+		overallPct := 78 + int(dlPct*0.21)
+		if overallPct > 99 {
+			overallPct = 99
+		}
+		elapsed := time.Since(startTime).Seconds()
+		speedMBs := 0.0
+		if elapsed > 0.2 {
+			speedMBs = float64(cur) / (1024 * 1024) / elapsed
+		}
+		m.report("并行下载 ContentVec 声学底座 (361 MB)", overallPct,
+			fmt.Sprintf("已下载 %.1f / %.1f MB (%.0f%% · %.2f MB/s)", float64(cur)/(1024*1024), float64(total)/(1024*1024), dlPct, speedMBs))
+	}
 
 	for i := 0; i < workers; i++ {
 		start := int64(i) * chunkSize
@@ -485,9 +598,11 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 			end = total - 1
 		}
 		wg.Add(1)
-		go func(s, e int64) {
+		go func(idx int, s, e int64) {
 			defer wg.Done()
 			for attempt := 0; attempt < 4; attempt++ {
+				// Reset this worker's byte counter on retry so progress can NEVER exceed 100%
+				atomic.StoreInt64(&partDone[idx], 0)
 				req, _ := http.NewRequest(http.MethodGet, finalURL, nil)
 				req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", s, e))
 				resp, err := dlClient.Do(req)
@@ -515,13 +630,8 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 							break
 						}
 						pos += int64(n)
-						cur := atomic.AddInt64(&downloaded, int64(n))
-						pct := 88 + int(cur*10/total)
-						if pct > 98 {
-							pct = 98
-						}
-						m.report("并行下载 ContentVec 声学底座 (361 MB)", pct,
-							fmt.Sprintf("已下载 %.1f / %.1f MB (%.0f%%)", float64(cur)/(1024*1024), float64(total)/(1024*1024), float64(cur)*100/float64(total)))
+						atomic.StoreInt64(&partDone[idx], pos-s)
+						reportParallel()
 					}
 					if rerr == io.EOF {
 						break
@@ -541,7 +651,7 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 				}
 				time.Sleep(time.Second)
 			}
-		}(start, end)
+		}(i, start, end)
 	}
 	wg.Wait()
 	if firstErr != nil {
