@@ -1,8 +1,9 @@
 package hudtoast
 
 import (
-	"fmt"
+	"math"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -13,9 +14,9 @@ import (
 type Kind string
 
 const (
-	KindSuccess Kind = "success" // Emerald glow (ARAM auto-swap succeeded)
-	KindWarn    Kind = "warn"    // Amber/Gold glow (favorite champion appeared on bench)
-	KindInfo    Kind = "info"    // Studio Blue glow (general game HUD notice)
+	KindSuccess Kind = "success" // Emerald accent (ARAM auto-swap succeeded)
+	KindWarn    Kind = "warn"    // Amber/Gold accent (favorite champion appeared on bench)
+	KindInfo    Kind = "info"    // Studio Blue accent (general game HUD notice)
 )
 
 var (
@@ -24,23 +25,23 @@ var (
 	gdiplus  = syscall.NewLazyDLL("gdiplus.dll")
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
-	procRegisterClassExW      = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW       = user32.NewProc("CreateWindowExW")
-	procDestroyWindow         = user32.NewProc("DestroyWindow")
-	procShowWindow            = user32.NewProc("ShowWindow")
-	procUpdateLayeredWindow   = user32.NewProc("UpdateLayeredWindow")
-	procDefWindowProcW        = user32.NewProc("DefWindowProcW")
-	procPeekMessageW          = user32.NewProc("PeekMessageW")
-	procTranslateMessage      = user32.NewProc("TranslateMessage")
-	procDispatchMessageW      = user32.NewProc("DispatchMessageW")
-	procFindWindowW           = user32.NewProc("FindWindowW")
-	procGetWindowRect         = user32.NewProc("GetWindowRect")
-	procIsIconic              = user32.NewProc("IsIconic")
-	procIsWindowVisible       = user32.NewProc("IsWindowVisible")
-	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
-	procGetDC                 = user32.NewProc("GetDC")
-	procReleaseDC             = user32.NewProc("ReleaseDC")
-	procGetModuleHandleW      = kernel32.NewProc("GetModuleHandleW")
+	procRegisterClassExW    = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW     = user32.NewProc("CreateWindowExW")
+	procDestroyWindow       = user32.NewProc("DestroyWindow")
+	procShowWindow          = user32.NewProc("ShowWindow")
+	procUpdateLayeredWindow = user32.NewProc("UpdateLayeredWindow")
+	procDefWindowProcW      = user32.NewProc("DefWindowProcW")
+	procPeekMessageW        = user32.NewProc("PeekMessageW")
+	procTranslateMessage    = user32.NewProc("TranslateMessage")
+	procDispatchMessageW    = user32.NewProc("DispatchMessageW")
+	procFindWindowW         = user32.NewProc("FindWindowW")
+	procGetWindowRect       = user32.NewProc("GetWindowRect")
+	procIsIconic            = user32.NewProc("IsIconic")
+	procIsWindowVisible     = user32.NewProc("IsWindowVisible")
+	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
+	procGetDC               = user32.NewProc("GetDC")
+	procReleaseDC           = user32.NewProc("ReleaseDC")
+	procGetModuleHandleW    = kernel32.NewProc("GetModuleHandleW")
 
 	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
 	procDeleteDC           = gdi32.NewProc("DeleteDC")
@@ -48,32 +49,34 @@ var (
 	procDeleteObject       = gdi32.NewProc("DeleteObject")
 	procCreateDIBSection   = gdi32.NewProc("CreateDIBSection")
 
-	// GDI+ flat API for crisp anti-aliased rounded pill + typography
-	procGdiplusStartup              = gdiplus.NewProc("GdiplusStartup")
-	procGdipCreateFromHDC           = gdiplus.NewProc("GdipCreateFromHDC")
-	procGdipDeleteGraphics          = gdiplus.NewProc("GdipDeleteGraphics")
-	procGdipSetSmoothingMode        = gdiplus.NewProc("GdipSetSmoothingMode")
-	procGdipSetTextRenderingHint    = gdiplus.NewProc("GdipSetTextRenderingHint")
-	procGdipCreatePath              = gdiplus.NewProc("GdipCreatePath")
-	procGdipDeletePath              = gdiplus.NewProc("GdipDeletePath")
-	procGdipAddPathArc              = gdiplus.NewProc("GdipAddPathArc")
-	procGdipClosePathFigure         = gdiplus.NewProc("GdipClosePathFigure")
-	procGdipCreateSolidFill         = gdiplus.NewProc("GdipCreateSolidFill")
-	procGdipDeleteBrush             = gdiplus.NewProc("GdipDeleteBrush")
-	procGdipFillPath                = gdiplus.NewProc("GdipFillPath")
-	procGdipFillEllipse             = gdiplus.NewProc("GdipFillEllipse")
-	procGdipCreatePen1              = gdiplus.NewProc("GdipCreatePen1")
-	procGdipDeletePen               = gdiplus.NewProc("GdipDeletePen")
-	procGdipDrawPath                = gdiplus.NewProc("GdipDrawPath")
+	// GDI+ flat API for Apple Dynamic Island style anti-aliased glass pill + gradient + soft shadow
+	procGdiplusStartup               = gdiplus.NewProc("GdiplusStartup")
+	procGdipCreateFromHDC            = gdiplus.NewProc("GdipCreateFromHDC")
+	procGdipDeleteGraphics           = gdiplus.NewProc("GdipDeleteGraphics")
+	procGdipSetSmoothingMode         = gdiplus.NewProc("GdipSetSmoothingMode")
+	procGdipSetTextRenderingHint     = gdiplus.NewProc("GdipSetTextRenderingHint")
+	procGdipCreatePath               = gdiplus.NewProc("GdipCreatePath")
+	procGdipDeletePath               = gdiplus.NewProc("GdipDeletePath")
+	procGdipAddPathArc               = gdiplus.NewProc("GdipAddPathArc")
+	procGdipClosePathFigure          = gdiplus.NewProc("GdipClosePathFigure")
+	procGdipCreateSolidFill          = gdiplus.NewProc("GdipCreateSolidFill")
+	procGdipCreateLineBrush          = gdiplus.NewProc("GdipCreateLineBrush")
+	procGdipDeleteBrush              = gdiplus.NewProc("GdipDeleteBrush")
+	procGdipFillPath                 = gdiplus.NewProc("GdipFillPath")
+	procGdipFillEllipse              = gdiplus.NewProc("GdipFillEllipse")
+	procGdipCreatePen1               = gdiplus.NewProc("GdipCreatePen1")
+	procGdipDeletePen                = gdiplus.NewProc("GdipDeletePen")
+	procGdipDrawPath                 = gdiplus.NewProc("GdipDrawPath")
 	procGdipCreateFontFamilyFromName = gdiplus.NewProc("GdipCreateFontFamilyFromName")
-	procGdipDeleteFontFamily        = gdiplus.NewProc("GdipDeleteFontFamily")
-	procGdipCreateFont              = gdiplus.NewProc("GdipCreateFont")
-	procGdipDeleteFont              = gdiplus.NewProc("GdipDeleteFont")
-	procGdipCreateStringFormat      = gdiplus.NewProc("GdipCreateStringFormat")
-	procGdipDeleteStringFormat      = gdiplus.NewProc("GdipDeleteStringFormat")
-	procGdipSetStringFormatAlign    = gdiplus.NewProc("GdipSetStringFormatAlign")
+	procGdipDeleteFontFamily         = gdiplus.NewProc("GdipDeleteFontFamily")
+	procGdipCreateFont               = gdiplus.NewProc("GdipCreateFont")
+	procGdipDeleteFont               = gdiplus.NewProc("GdipDeleteFont")
+	procGdipCreateStringFormat       = gdiplus.NewProc("GdipCreateStringFormat")
+	procGdipDeleteStringFormat       = gdiplus.NewProc("GdipDeleteStringFormat")
+	procGdipSetStringFormatAlign     = gdiplus.NewProc("GdipSetStringFormatAlign")
 	procGdipSetStringFormatLineAlign = gdiplus.NewProc("GdipSetStringFormatLineAlign")
-	procGdipDrawString              = gdiplus.NewProc("GdipDrawString")
+	procGdipDrawString               = gdiplus.NewProc("GdipDrawString")
+	procGdipMeasureString            = gdiplus.NewProc("GdipMeasureString")
 )
 
 const (
@@ -89,12 +92,12 @@ const (
 	acSrcAlpha       = 0x01
 	pmRemove         = 0x0001
 	smCxScreen       = 0
-	smCyScreen       = 1
 	smoothingModeAA  = 4 // SmoothingModeAntiAlias
 	textRenderAA     = 4 // TextRenderingHintAntiAliasGridFit
 	unitPixel        = 2
 	fontStyleRegular = 0
 	fontStyleBold    = 1
+	wrapModeTileFlip = 3
 )
 
 type rect struct {
@@ -103,6 +106,10 @@ type rect struct {
 
 type point struct {
 	X, Y int32
+}
+
+type pointF struct {
+	X, Y float32
 }
 
 type size struct {
@@ -211,7 +218,6 @@ func f32bits(v float32) uintptr {
 }
 
 // FindLOLAnchorRect locates the visible League of Legends client (champ select) or in-game window.
-// Returns (rect, true) if a visible non-minimized LOL window is found.
 func FindLOLAnchorRect() (rect, bool) {
 	candidates := []struct {
 		className string
@@ -249,9 +255,8 @@ func FindLOLAnchorRect() (rect, bool) {
 	return rect{}, false
 }
 
-// ShowOverLOL displays a sleek, compact, click-through floating pill centered at the top of
-// the League of Legends client window (or primary monitor top-center if LOL is not open).
-// Non-blocking: runs on its own locked Win32 UI goroutine and smoothly fades in/out.
+// ShowOverLOL displays a sleek Apple Dynamic Island style click-through glass pill centered
+// at the top of the LOL client window (or primary monitor top-center if LOL is not open).
 func ShowOverLOL(badge, message string, kind Kind, hold time.Duration) {
 	if hold <= 0 {
 		hold = 2600 * time.Millisecond
@@ -264,32 +269,52 @@ func ShowOverLOL(badge, message string, kind Kind, hold time.Duration) {
 	go runToastWindow(badge, message, kind, hold, mySeq)
 }
 
+// splitHighlight extracts an optional 【highlighted】 segment (e.g. "已为你换到【卡莎】" -> "已为你换到 ", "卡莎", "")
+func splitHighlight(msg string) (prefix, highlight, suffix string) {
+	sIdx := strings.Index(msg, "【")
+	eIdx := strings.Index(msg, "】")
+	if sIdx >= 0 && eIdx > sIdx {
+		prefix = strings.TrimSpace(msg[:sIdx])
+		highlight = strings.TrimSpace(msg[sIdx+len("【") : eIdx])
+		suffix = strings.TrimSpace(msg[eIdx+len("】"):])
+		return
+	}
+	return msg, "", ""
+}
+
 func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq uint64) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	ensureInit()
 
-	// Compact pill dimensions auto-sized to content (slim 38px tall so it never blocks champ select!)
-	runeCount := len([]rune(badge)) + len([]rune(message))
-	width := int32(118 + runeCount*13)
-	if width < 210 {
-		width = 210
-	}
-	if width > 420 {
-		width = 420
-	}
-	const height int32 = 38
+	const shadowPad int32 = 10
+	const pillH int32 = 36
+	const canvasH int32 = pillH + shadowPad*2
 
-	// Compute target position: horizontally centered at the top of LOL client window (just inside title band)
+	// Estimate compact pill width cleanly (tight, elegant, never bulky)
+	prefix, highlight, suffix := splitHighlight(message)
+	totalRunes := len([]rune(badge)) + len([]rune(prefix)) + len([]rune(highlight)) + len([]rune(suffix))
+	pillW := int32(72 + totalRunes*13)
+	if highlight != "" {
+		pillW += 8
+	}
+	if pillW < 200 {
+		pillW = 200
+	}
+	if pillW > 400 {
+		pillW = 400
+	}
+	canvasW := pillW + shadowPad*2
+
 	var x, y int32
 	if lolRc, ok := FindLOLAnchorRect(); ok {
-		x = lolRc.Left + ((lolRc.Right-lolRc.Left)-width)/2
-		y = lolRc.Top + 12
+		x = lolRc.Left + ((lolRc.Right-lolRc.Left)-canvasW)/2
+		y = lolRc.Top + 10 - shadowPad
 	} else {
 		sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
-		x = (int32(sw) - width) / 2
-		y = 32
+		x = (int32(sw) - canvasW) / 2
+		y = 28 - shadowPad
 	}
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
@@ -299,7 +324,7 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 		uintptr(unsafe.Pointer(classNamePtr)),
 		0,
 		wsPopup,
-		uintptr(x), uintptr(y), uintptr(width), uintptr(height),
+		uintptr(x), uintptr(y), uintptr(canvasW), uintptr(canvasH),
 		0, 0, hInst, 0,
 	)
 	if hwnd == 0 {
@@ -307,7 +332,6 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 	}
 	defer procDestroyWindow.Call(hwnd)
 
-	// Create 32-bit premultiplied ARGB offscreen DIB and render anti-aliased pill via GDI+
 	screenDC, _, _ := procGetDC.Call(0)
 	defer procReleaseDC.Call(0, screenDC)
 	memDC, _, _ := procCreateCompatibleDC.Call(screenDC)
@@ -315,8 +339,8 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 
 	var bi bitmapInfo
 	bi.BmiHeader.BiSize = uint32(unsafe.Sizeof(bitmapInfoHeader{}))
-	bi.BmiHeader.BiWidth = width
-	bi.BmiHeader.BiHeight = -height // top-down DIB
+	bi.BmiHeader.BiWidth = canvasW
+	bi.BmiHeader.BiHeight = -canvasH // top-down ARGB DIB
 	bi.BmiHeader.BiPlanes = 1
 	bi.BmiHeader.BiBitCount = 32
 
@@ -329,10 +353,10 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 	oldBmp, _, _ := procSelectObject.Call(memDC, hBmp)
 	defer procSelectObject.Call(memDC, oldBmp)
 
-	renderPillGDIPlus(memDC, float32(width), float32(height), badge, message, kind)
+	renderDynamicIslandPill(memDC, float32(shadowPad), float32(shadowPad), float32(pillW), float32(pillH), badge, prefix, highlight, suffix, kind)
 
 	ptSrc := point{0, 0}
-	sz := size{width, height}
+	sz := size{canvasW, canvasH}
 	applyAlpha := func(alpha byte, curY int32) {
 		ptDst := point{x, curY}
 		bf := blendFunction{
@@ -353,7 +377,7 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 		)
 	}
 
-	applyAlpha(0, y-6)
+	applyAlpha(0, y-10)
 	_, _, _ = procShowWindow.Call(hwnd, swShowNA)
 
 	pumpMessages := func() {
@@ -374,38 +398,103 @@ func runToastWindow(badge, message string, kind Kind, hold time.Duration, mySeq 
 		return activeSeq != mySeq
 	}
 
-	// Smooth 160ms slide+fade in
-	for step := 1; step <= 8; step++ {
+	// Buttery 200ms cubic ease-out slide-down + fade-in
+	const inSteps = 12
+	for step := 1; step <= inSteps; step++ {
 		if isSuperseded() {
 			return
 		}
-		a := byte(step * 255 / 8)
-		off := int32((8 - step) * 6 / 8)
+		t := float64(step) / float64(inSteps)
+		eased := 1.0 - math.Pow(1.0-t, 3.0)
+		a := byte(math.Round(eased * 255.0))
+		off := int32(math.Round((1.0 - eased) * 10.0))
 		applyAlpha(a, y-off)
 		pumpMessages()
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(16 * time.Millisecond)
 	}
 
-	// Hold visible while checking if superseded by a newer swap
 	deadline := time.Now().Add(hold)
 	for time.Now().Before(deadline) {
 		if isSuperseded() {
 			return
 		}
 		pumpMessages()
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(35 * time.Millisecond)
 	}
 
-	// Smooth 280ms fade out
-	for step := 9; step >= 0; step-- {
-		a := byte(step * 255 / 10)
-		applyAlpha(a, y)
+	// Gentle 280ms ease-in upward fade-out
+	const outSteps = 12
+	for step := 1; step <= outSteps; step++ {
+		t := float64(step) / float64(outSteps)
+		eased := t * t
+		a := byte(math.Round((1.0 - eased) * 255.0))
+		off := int32(math.Round(eased * 6.0))
+		applyAlpha(a, y-off)
 		pumpMessages()
-		time.Sleep(28 * time.Millisecond)
+		time.Sleep(22 * time.Millisecond)
 	}
 }
 
-func renderPillGDIPlus(hdc uintptr, w, h float32, badge, message string, kind Kind) {
+func makePillPath(x, y, w, h float32) uintptr {
+	var path uintptr
+	_, _, _ = procGdipCreatePath.Call(0, uintptr(unsafe.Pointer(&path)))
+	if path == 0 {
+		return 0
+	}
+	d := h
+	_, _, _ = procGdipAddPathArc.Call(path, f32bits(x), f32bits(y), f32bits(d), f32bits(d), f32bits(90), f32bits(180))
+	_, _, _ = procGdipAddPathArc.Call(path, f32bits(x+w-d), f32bits(y), f32bits(d), f32bits(d), f32bits(270), f32bits(180))
+	_, _, _ = procGdipClosePathFigure.Call(path)
+	return path
+}
+
+func measureTextWidth(g, font, sf uintptr, text string) float32 {
+	if text == "" {
+		return 0
+	}
+	u16, _ := syscall.UTF16FromString(text)
+	n := len(u16) - 1
+	layout := rectF{X: 0, Y: 0, Width: 600, Height: 60}
+	var out rectF
+	_, _, _ = procGdipMeasureString.Call(
+		g,
+		uintptr(unsafe.Pointer(&u16[0])),
+		uintptr(n),
+		font,
+		uintptr(unsafe.Pointer(&layout)),
+		sf,
+		uintptr(unsafe.Pointer(&out)),
+		0,
+		0,
+	)
+	return out.Width
+}
+
+func drawTextAt(g, font, sf uintptr, argb uint32, x, y, w, h float32, text string) {
+	if text == "" {
+		return
+	}
+	u16, _ := syscall.UTF16FromString(text)
+	n := len(u16) - 1
+	var brush uintptr
+	_, _, _ = procGdipCreateSolidFill.Call(uintptr(argb), uintptr(unsafe.Pointer(&brush)))
+	if brush == 0 {
+		return
+	}
+	defer procGdipDeleteBrush.Call(brush)
+	layout := rectF{X: x, Y: y, Width: w, Height: h}
+	_, _, _ = procGdipDrawString.Call(
+		g,
+		uintptr(unsafe.Pointer(&u16[0])),
+		uintptr(n),
+		font,
+		uintptr(unsafe.Pointer(&layout)),
+		sf,
+		brush,
+	)
+}
+
+func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph float32, badge, prefix, highlight, suffix string, kind Kind) {
 	var g uintptr
 	if r, _, _ := procGdipCreateFromHDC.Call(hdc, uintptr(unsafe.Pointer(&g))); r != 0 || g == 0 {
 		return
@@ -415,113 +504,174 @@ func renderPillGDIPlus(hdc uintptr, w, h float32, badge, message string, kind Ki
 	_, _, _ = procGdipSetSmoothingMode.Call(g, smoothingModeAA)
 	_, _, _ = procGdipSetTextRenderingHint.Call(g, textRenderAA)
 
-	// Accent color palette matching Apple/Hextech aesthetic
-	var accentARGB uint32 = 0xFF10B981 // emerald-500
-	var borderARGB uint32 = 0xCC10B981
-	var glowARGB uint32 = 0x4410B981
+	// Curated Apple × Hextech color tokens
+	var accentDot uint32 = 0xFF34D399     // emerald-400
+	var accentText uint32 = 0xFF6EE7B7    // emerald-300
+	var badgeBg uint32 = 0x2E10B981       // emerald-500 @ 18%
+	var accentBorder uint32 = 0x6634D399  // subtle emerald sheen
+	var glowRing uint32 = 0x4510B981
 	if kind == KindWarn {
-		accentARGB = 0xFFF59E0B // amber-500
-		borderARGB = 0xCCF59E0B
-		glowARGB = 0x44F59E0B
+		accentDot = 0xFFFBBF24    // amber-400
+		accentText = 0xFFFDE68A   // amber-200
+		badgeBg = 0x2EF59E0B      // amber-500 @ 18%
+		accentBorder = 0x70FBBF24 // gold sheen
+		glowRing = 0x45F59E0B
 	} else if kind == KindInfo {
-		accentARGB = 0xFF3B82F6 // blue-500
-		borderARGB = 0xCC3B82F6
-		glowARGB = 0x443B82F6
+		accentDot = 0xFF60A5FA
+		accentText = 0xFF93C5FD
+		badgeBg = 0x2E3B82F6
+		accentBorder = 0x6660A5FA
+		glowRing = 0x453B82F6
 	}
 
-	// Build full rounded pill path (radius = (h-2)/2)
-	var path uintptr
-	_, _, _ = procGdipCreatePath.Call(0, uintptr(unsafe.Pointer(&path)))
-	defer procGdipDeletePath.Call(path)
-
-	pad := float32(1.5)
-	diam := h - pad*2
-	_, _, _ = procGdipAddPathArc.Call(path, f32bits(pad), f32bits(pad), f32bits(diam), f32bits(diam), f32bits(90), f32bits(180))
-	_, _, _ = procGdipAddPathArc.Call(path, f32bits(w-pad-diam), f32bits(pad), f32bits(diam), f32bits(diam), f32bits(270), f32bits(180))
-	_, _, _ = procGdipClosePathFigure.Call(path)
-
-	// Frosted dark obsidian background (92% opacity)
-	var bgBrush uintptr
-	_, _, _ = procGdipCreateSolidFill.Call(0xEB12151C, uintptr(unsafe.Pointer(&bgBrush)))
-	if bgBrush != 0 {
-		_, _, _ = procGdipFillPath.Call(g, bgBrush, path)
-		_, _, _ = procGdipDeleteBrush.Call(bgBrush)
+	// 1. Multi-layer soft floating drop shadow (real macOS/Dynamic Island depth)
+	shadowLayers := []struct {
+		dy     float32
+		expand float32
+		alpha  uint32
+	}{
+		{dy: 4.0, expand: 3.0, alpha: 0x16000000},
+		{dy: 2.5, expand: 1.5, alpha: 0x24000000},
+		{dy: 1.2, expand: 0.5, alpha: 0x30000000},
+	}
+	for _, sl := range shadowLayers {
+		sp := makePillPath(px-sl.expand, py+sl.dy-sl.expand*0.5, pw+sl.expand*2, ph+sl.expand*1.4)
+		if sp != 0 {
+			var sb uintptr
+			_, _, _ = procGdipCreateSolidFill.Call(uintptr(sl.alpha), uintptr(unsafe.Pointer(&sb)))
+			if sb != 0 {
+				_, _, _ = procGdipFillPath.Call(g, sb, sp)
+				_, _, _ = procGdipDeleteBrush.Call(sb)
+			}
+			_, _, _ = procGdipDeletePath.Call(sp)
+		}
 	}
 
-	// Subtle crisp 1.2px accent border
-	var borderPen uintptr
-	_, _, _ = procGdipCreatePen1.Call(uintptr(borderARGB), f32bits(1.2), unitPixel, uintptr(unsafe.Pointer(&borderPen)))
-	if borderPen != 0 {
-		_, _, _ = procGdipDrawPath.Call(g, borderPen, path)
-		_, _, _ = procGdipDeletePen.Call(borderPen)
+	// 2. Main obsidian frosted glass body (subtle vertical gradient #1f2430 -> #11141c)
+	mainPath := makePillPath(px, py, pw, ph)
+	if mainPath == 0 {
+		return
+	}
+	defer procGdipDeletePath.Call(mainPath)
+
+	pTop := pointF{X: px, Y: py}
+	pBot := pointF{X: px, Y: py + ph}
+	var gradBrush uintptr
+	_, _, _ = procGdipCreateLineBrush.Call(
+		uintptr(unsafe.Pointer(&pTop)),
+		uintptr(unsafe.Pointer(&pBot)),
+		0xF21E2330, // top
+		0xF511141B, // bottom
+		wrapModeTileFlip,
+		uintptr(unsafe.Pointer(&gradBrush)),
+	)
+	if gradBrush != 0 {
+		_, _, _ = procGdipFillPath.Call(g, gradBrush, mainPath)
+		_, _, _ = procGdipDeleteBrush.Call(gradBrush)
 	}
 
-	// Left glowing status dot
-	dotX := float32(14)
-	dotY := (h - 8) / 2
-	var glowBrush, dotBrush uintptr
-	_, _, _ = procGdipCreateSolidFill.Call(uintptr(glowARGB), uintptr(unsafe.Pointer(&glowBrush)))
-	if glowBrush != 0 {
-		_, _, _ = procGdipFillEllipse.Call(g, glowBrush, f32bits(dotX-3), f32bits(dotY-3), f32bits(14), f32bits(14))
-		_, _, _ = procGdipDeleteBrush.Call(glowBrush)
+	// 3. Crisp inner specular rim + outer subtle accent border
+	innerPath := makePillPath(px+1, py+1, pw-2, ph-2)
+	if innerPath != 0 {
+		var rimPen uintptr
+		_, _, _ = procGdipCreatePen1.Call(0x22FFFFFF, f32bits(1.0), unitPixel, uintptr(unsafe.Pointer(&rimPen)))
+		if rimPen != 0 {
+			_, _, _ = procGdipDrawPath.Call(g, rimPen, innerPath)
+			_, _, _ = procGdipDeletePen.Call(rimPen)
+		}
+		_, _, _ = procGdipDeletePath.Call(innerPath)
 	}
-	_, _, _ = procGdipCreateSolidFill.Call(uintptr(accentARGB), uintptr(unsafe.Pointer(&dotBrush)))
-	if dotBrush != 0 {
-		_, _, _ = procGdipFillEllipse.Call(g, dotBrush, f32bits(dotX), f32bits(dotY), f32bits(8), f32bits(8))
-		_, _, _ = procGdipDeleteBrush.Call(dotBrush)
+	var outerPen uintptr
+	_, _, _ = procGdipCreatePen1.Call(uintptr(accentBorder), f32bits(1.0), unitPixel, uintptr(unsafe.Pointer(&outerPen)))
+	if outerPen != 0 {
+		_, _, _ = procGdipDrawPath.Call(g, outerPen, mainPath)
+		_, _, _ = procGdipDeletePen.Call(outerPen)
 	}
 
-	// Draw crisp text ("Microsoft YaHei UI")
+	// 4. Typography setup (Microsoft YaHei UI)
 	fontName, _ := syscall.UTF16PtrFromString("Microsoft YaHei UI")
 	var family uintptr
 	_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fontName)), 0, uintptr(unsafe.Pointer(&family)))
 	if family == 0 {
-		fallback, _ := syscall.UTF16PtrFromString("Segoe UI")
-		_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fallback)), 0, uintptr(unsafe.Pointer(&family)))
+		fb, _ := syscall.UTF16PtrFromString("Segoe UI")
+		_, _, _ = procGdipCreateFontFamilyFromName.Call(uintptr(unsafe.Pointer(fb)), 0, uintptr(unsafe.Pointer(&family)))
 	}
 	if family == 0 {
 		return
 	}
 	defer procGdipDeleteFontFamily.Call(family)
 
-	var fontBold uintptr
-	_, _, _ = procGdipCreateFont.Call(family, f32bits(13.0), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBold)))
-	if fontBold == 0 {
-		return
+	var fontBadge, fontRegular, fontHighlight uintptr
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(11.0), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontBadge)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(12.5), fontStyleRegular, unitPixel, uintptr(unsafe.Pointer(&fontRegular)))
+	_, _, _ = procGdipCreateFont.Call(family, f32bits(13.0), fontStyleBold, unitPixel, uintptr(unsafe.Pointer(&fontHighlight)))
+	if fontBadge != 0 {
+		defer procGdipDeleteFont.Call(fontBadge)
 	}
-	defer procGdipDeleteFont.Call(fontBold)
+	if fontRegular != 0 {
+		defer procGdipDeleteFont.Call(fontRegular)
+	}
+	if fontHighlight != 0 {
+		defer procGdipDeleteFont.Call(fontHighlight)
+	}
 
 	var sf uintptr
 	_, _, _ = procGdipCreateStringFormat.Call(0, 0, uintptr(unsafe.Pointer(&sf)))
 	if sf != 0 {
 		defer procGdipDeleteStringFormat.Call(sf)
-		_, _, _ = procGdipSetStringFormatAlign.Call(sf, 0)     // Left
-		_, _, _ = procGdipSetStringFormatLineAlign.Call(sf, 1) // Vertical Center
+		_, _, _ = procGdipSetStringFormatAlign.Call(sf, 0)
+		_, _, _ = procGdipSetStringFormatLineAlign.Call(sf, 1)
 	}
 
-	fullText := message
-	if badge != "" {
-		fullText = fmt.Sprintf("%s · %s", badge, message)
-	}
-	u16, _ := syscall.UTF16FromString(fullText)
-	strLen := len(u16) - 1
-	if strLen <= 0 {
-		return
+	cursorX := px + 8
+
+	// 5. Left tinted badge capsule with glowing status dot
+	if badge != "" && fontBadge != 0 {
+		bw := measureTextWidth(g, fontBadge, sf, badge)
+		capW := bw + 26
+		capH := float32(22)
+		capY := py + (ph-capH)/2
+		capPath := makePillPath(cursorX, capY, capW, capH)
+		if capPath != 0 {
+			var bBrush uintptr
+			_, _, _ = procGdipCreateSolidFill.Call(uintptr(badgeBg), uintptr(unsafe.Pointer(&bBrush)))
+			if bBrush != 0 {
+				_, _, _ = procGdipFillPath.Call(g, bBrush, capPath)
+				_, _, _ = procGdipDeleteBrush.Call(bBrush)
+			}
+			_, _, _ = procGdipDeletePath.Call(capPath)
+		}
+		// Soft glowing dot inside badge
+		dotX := cursorX + 8
+		dotY := py + (ph-6)/2
+		var glowB, dotB uintptr
+		_, _, _ = procGdipCreateSolidFill.Call(uintptr(glowRing), uintptr(unsafe.Pointer(&glowB)))
+		if glowB != 0 {
+			_, _, _ = procGdipFillEllipse.Call(g, glowB, f32bits(dotX-2.5), f32bits(dotY-2.5), f32bits(11), f32bits(11))
+			_, _, _ = procGdipDeleteBrush.Call(glowB)
+		}
+		_, _, _ = procGdipCreateSolidFill.Call(uintptr(accentDot), uintptr(unsafe.Pointer(&dotB)))
+		if dotB != 0 {
+			_, _, _ = procGdipFillEllipse.Call(g, dotB, f32bits(dotX), f32bits(dotY), f32bits(6), f32bits(6))
+			_, _, _ = procGdipDeleteBrush.Call(dotB)
+		}
+		drawTextAt(g, fontBadge, sf, accentText, cursorX+17, capY, bw+10, capH, badge)
+		cursorX += capW + 8
 	}
 
-	var textBrush uintptr
-	_, _, _ = procGdipCreateSolidFill.Call(0xFFF8FAFC, uintptr(unsafe.Pointer(&textBrush)))
-	if textBrush != 0 {
-		layout := rectF{X: 30, Y: 0, Width: w - 42, Height: h}
-		_, _, _ = procGdipDrawString.Call(
-			g,
-			uintptr(unsafe.Pointer(&u16[0])),
-			uintptr(strLen),
-			fontBold,
-			uintptr(unsafe.Pointer(&layout)),
-			sf,
-			textBrush,
-		)
-		_, _, _ = procGdipDeleteBrush.Call(textBrush)
+	// 6. Clean two-tone main text: muted prefix + crisp pure-white bold hero name
+	if prefix != "" && fontRegular != 0 {
+		wPref := measureTextWidth(g, fontRegular, sf, prefix)
+		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wPref+6, ph, prefix)
+		cursorX += wPref + 2
+	}
+	if highlight != "" && fontHighlight != 0 {
+		wHi := measureTextWidth(g, fontHighlight, sf, highlight)
+		drawTextAt(g, fontHighlight, sf, 0xFFFFFFFF, cursorX, py, wHi+6, ph, highlight)
+		cursorX += wHi + 2
+	}
+	if suffix != "" && fontRegular != 0 {
+		wSuf := measureTextWidth(g, fontRegular, sf, suffix)
+		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wSuf+6, ph, suffix)
 	}
 }
