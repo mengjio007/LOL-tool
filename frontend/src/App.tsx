@@ -2021,7 +2021,7 @@ export default function App() {
             <section className="space-y-2.5">
               <div className="px-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  {lang === 'en' ? 'ARAM Favorite Auto-Swap' : '大乱斗本命英雄秒抢'}
+                  {lang === 'en' ? 'ARAM / ARURF Auto-Swap' : '大乱斗 / 无限乱斗 秒抢英雄'}
                 </span>
                 <button
                   onClick={() => WailsBridge.previewAramHUDToast()}
@@ -2035,12 +2035,12 @@ export default function App() {
                 <div className="apple-group-row flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-white">
-                      {lang === 'en' ? 'Watch ARAM Bench Pool' : '监控备选英雄池（出现本命自动秒换）'}
+                      {lang === 'en' ? 'Bench Pool Auto-Swap' : '备选池出现本命自动秒换'}
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
                       {lang === 'en'
-                        ? 'Priority-ordered favorites. Automatically swaps when a higher-priority favorite appears on the bench.'
-                        : '按添加顺序排优先级：备选池出现更高优先级的本命英雄时毫秒级自动换取'}
+                        ? 'Priority-ordered favorites. Auto-swaps in ARAM & ARURF.'
+                        : '按列表顺序排优先级，大乱斗与无限乱斗均自动生效'}
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">

@@ -325,13 +325,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white flex flex-wrap items-center gap-2">
-                <span>{isEn ? 'Papagei-Style AI Voice Plugin (Zero-Shot)' : 'AI 实时变声插件（Papagei 免训练架构）'}</span>
+                <span>{isEn ? 'AI Voice Changer' : 'AI 实时变声器'}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-300 font-mono">
                   {installed
-                    ? `${(pluginStatus?.installSizeMb ?? 0).toFixed(0)} MB · ${pluginStatus?.running ? pluginStatus?.backend || '运行中' : '已安装'}`
+                    ? `${(pluginStatus?.installSizeMb ?? 0).toFixed(0)} MB · ${pluginStatus?.running ? pluginStatus?.backend || '运行中' : '已就绪'}`
                     : isEn
-                    ? 'On-Demand Plugin · 0 MB Core Bloat'
-                    : '按需下载 · 主程序零体积负担'}
+                    ? 'On-Demand Plugin'
+                    : '按需安装'}
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
@@ -390,13 +390,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           <div>
             {pluginStatus?.hasNvidia ? (
               <span>
-                <strong>硬件达标（NVIDIA 独显）：</strong>
-                支持 RVC 神经网络实时低延迟变声（推荐最低配置：GTX 1650 / RTX 3050 4GB+，实测延迟约 150~350ms）。
+                <strong>独显加速已就绪：</strong>
+                推荐配置 GTX 1650 / RTX 3050 (4GB+) 以上，实时延迟约 150~350ms。
               </span>
             ) : (
               <span>
-                <strong>最低显卡配置提醒：</strong>
-                RVC 实时 AI 变声推荐最低配置为 <strong>NVIDIA GTX 1650 / RTX 3050 (4GB 显存及以上)</strong> 独立显卡以获得 150~350ms 流畅体验。当前设备为核显/CPU 兼容模式，<strong>完整 .pth 变声功能均可正常使用</strong>，但首次加载底座较慢且转换会有约 0.8~2 秒延迟。
+                <strong>显卡配置提醒：</strong>
+                推荐 <strong>NVIDIA GTX 1650 / RTX 3050 (4GB+)</strong> 独显以获最佳低延迟；当前为核显/CPU 兼容模式，所有音色均可正常使用，延迟略高。
               </span>
             )}
           </div>
@@ -415,27 +415,25 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         <div className="apple-card p-5 space-y-4">
           <div className="space-y-1.5">
             <div className="text-sm font-semibold text-white">
-              {isEn ? 'Install Optional AI Voice Engine (Zero-Training Seed-VC)' : '按需安装 AI 变声扩展插件（免训练 · 3~10 秒音频克隆音色）'}
+              {isEn ? 'Install AI Voice Engine' : '安装 AI 变声引擎'}
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              为了保持主程序轻巧（不给不玩变声器的用户增加几百 MB 负担），AI 变声推理引擎与虚拟声卡均采用
-              <strong className="text-slate-200">独立插件化按需安装</strong>，安装目录位于{' '}
-              <code className="text-slate-300 font-mono">%APPDATA%\lol-helper\plugins\ai-voice</code>，随时可一键卸载释放全部空间。
+              首次使用需下载独立变声组件，全自动配置环境，随时可一键卸载释放空间。
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             <div className="p-3 rounded-xl surface-inset space-y-1">
-              <div className="font-semibold text-emerald-300">免训练零样本</div>
-              <div className="text-[11px] text-slate-400">无需炼丹，导入 3~10 秒任意清晰人声即可实时转换音色</div>
+              <div className="font-semibold text-emerald-300">预设音色一键用</div>
+              <div className="text-[11px] text-slate-400">内置多款热门角色音色，下载即可直接开麦</div>
             </div>
             <div className="p-3 rounded-xl surface-inset space-y-1">
-              <div className="font-semibold text-sky-300">原生驱动直通</div>
-              <div className="text-[11px] text-slate-400">推理结果经 Go 原生 winmm.dll 直通 VB-Cable 虚拟麦</div>
+              <div className="font-semibold text-sky-300">游戏语音直通</div>
+              <div className="text-[11px] text-slate-400">支持 LOL、KOOK、YY、微信等语音实时输出</div>
             </div>
             <div className="p-3 rounded-xl surface-inset space-y-1">
-              <div className="font-semibold text-amber-300">智能噪声门</div>
-              <div className="text-[11px] text-slate-400">自动切静音过滤键盘与风扇底噪，开黑语音干净通透</div>
+              <div className="font-semibold text-amber-300">智能降噪</div>
+              <div className="text-[11px] text-slate-400">自动过滤键盘与环境底噪，人声更清晰</div>
             </div>
           </div>
 
@@ -447,13 +445,13 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   checked={installSeedVC}
                   onChange={(e) => setInstallSeedVC(e.target.checked)}
                 />
-                <span>同时安装 PyTorch / Seed-VC 零样本 AI 推理包（{pluginStatus?.hasNvidia ? '自动匹配 CUDA 显卡加速' : 'CPU 兼容版'}）</span>
+                <span>安装 AI 推理核心（{pluginStatus?.hasNvidia ? '自动匹配 CUDA 独显加速' : 'CPU 兼容版'}）</span>
               </label>
               <button
                 onClick={() => setShowAdvancedInstall((v) => !v)}
                 className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
               >
-                {showAdvancedInstall ? '收起便携包地址' : '或导入便携插件 .zip 地址'}
+                {showAdvancedInstall ? '收起离线包选项' : '或使用离线包'}
               </button>
             </div>
 
@@ -461,7 +459,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
               <input
                 value={customZipUrl}
                 onChange={(e) => setCustomZipUrl(e.target.value)}
-                placeholder="可选：填入预打包便携插件 .zip 下载链接或本地路径（留空则自动通过清华源创建隔离环境）"
+                placeholder="可选：填入离线插件 .zip 链接或本地路径（留空则自动在线安装）"
                 className="w-full px-3 py-2 rounded-lg surface-inset text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
             )}
@@ -473,12 +471,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 className="px-4 py-2.5 rounded-xl bg-[var(--theme-primary)] hover:brightness-110 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>{busyAction === 'install' ? '正在下载安装插件...' : '一键下载安装 AI 变声插件'}</span>
+                <span>{busyAction === 'install' ? '正在安装...' : '一键安装 AI 变声'}</span>
               </button>
               <span className="text-[11px] text-slate-400">
-                {pluginStatus?.pythonFound
-                  ? `已检测到本机 Python，将创建独立隔离 venv`
-                  : `无需预先安装 Python，将自动从国内高速镜像拉取 11MB 独立便携环境`}
+                全自动配置，无需手动安装任何运行环境
               </span>
             </div>
 
@@ -573,7 +569,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    预设 .pth 音色库（免音频）
+                    预设音色
                   </button>
                   <button
                     onClick={() => setVoiceMode('zeroshot')}
@@ -583,7 +579,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    免训练参考音频（3~10秒克隆）
+                    参考音频
                   </button>
                 </div>
 
@@ -593,7 +589,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                       onClick={() => setShowManifestInput((v) => !v)}
                       className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer"
                     >
-                      {showManifestInput ? '收起云端清单' : '云端音色源 (models.json)'}
+                      {showManifestInput ? '收起音色源' : '自定义音色源'}
                     </button>
                     <button
                       onClick={async () => {
@@ -607,7 +603,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                       className="px-3 py-1.5 rounded-lg bg-[var(--theme-primary)] hover:brightness-110 text-white text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>导入本地 .pth</span>
+                      <span>导入本地音色</span>
                     </button>
                   </div>
                 ) : (
@@ -827,7 +823,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-300">推理步数 (画质/延迟)</span>
+                  <span className="text-slate-300">音质档位</span>
                   <span className="font-mono text-emerald-400">{diffusionSteps} 步</span>
                 </div>
                 <div className="apple-segmented grid grid-cols-3 text-[11px]">
@@ -915,7 +911,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
       {/* Virtual Mic (On-Demand VB-Cable Bridge — shared across both states) */}
       <section className="apple-group">
         <div className="apple-group-row space-y-2.5">
-          <div className="text-xs font-semibold text-white">游戏虚拟麦克风直通（按需安装 VB-Cable · 绝不占用主程序体积）</div>
+          <div className="text-xs font-semibold text-white">游戏虚拟麦克风（发给队友听）</div>
           {vbStatus.installed ? (
             <div className="px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="space-y-0.5 text-emerald-300">
@@ -947,7 +943,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           ) : (
             <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <span className="text-amber-200">
-                未检测到 VB-Cable 虚拟声卡（需要把变声发给游戏队友时再按需下载安装）：
+                发给游戏队友听需安装虚拟声卡（VB-Cable）：
               </span>
               <button
                 disabled={isInstallingVB}
@@ -966,7 +962,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 }}
                 className="px-3 py-1 rounded-md bg-amber-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-semibold text-[11px] cursor-pointer"
               >
-                {isInstallingVB ? '正在按需下载安装...' : '按需下载安装 VB-Cable'}
+                {isInstallingVB ? '正在下载安装...' : '一键安装虚拟声卡'}
               </button>
             </div>
           )}
@@ -979,7 +975,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white flex items-center gap-1.5">
               <Music className="w-3.5 h-3.5 text-amber-400" />
-              <span>开黑语音包（本地 .mp3 / .wav）</span>
+              <span>开黑语音包</span>
             </span>
             <button
               onClick={async () => {

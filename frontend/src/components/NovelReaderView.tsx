@@ -933,13 +933,13 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white flex flex-wrap items-center gap-2">
-                <span>{isEn ? 'Novel Reader (Legado Compatible)' : '小说阅读器（兼容 Legado 3.0 书源）'}</span>
+                <span>{isEn ? 'Novel Reader' : '小说阅读'}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-300 font-mono">
-                  {shelf.length} 本在架 · {enabledCount}/{sources.length} 书源启用
+                  {shelf.length} 本在架 · {enabledCount} 个书源可用
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 mt-0.5">
-                多书源并发聚合去重 · 一键换源对齐进度 · 起点风护眼排版 · 支持本地 TXT 智能分章
+                多源聚合搜书 · 一键换源 · 护眼排版 · 支持本地 TXT
               </div>
             </div>
           </div>
@@ -992,7 +992,7 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSearch();
                 }}
-                placeholder="输入书名或作者，多书源并发聚合搜索（内置公版演示可搜：三国演义 / 西游记 / 红楼梦）"
+                placeholder="输入书名或作者搜书（也可试搜：三国演义 / 西游记）"
                 className="w-full pl-9 pr-3 py-2 rounded-xl surface-inset text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
             </div>
@@ -1238,7 +1238,7 @@ export function NovelReaderView({ lang }: NovelReaderViewProps) {
           <div className="apple-group-row space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-slate-300">
-                完全兼容手机「阅读 Legado 3.0」JSON 书源格式，支持订阅链接、粘贴 JSON 或导入本地 `.json` 文件。
+                支持导入「阅读 (Legado)」书源链接、粘贴 JSON 或导入本地 `.json` 文件。
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
