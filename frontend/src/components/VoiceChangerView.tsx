@@ -81,6 +81,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
     lastError: '',
   });
   const [isInstallingVB, setIsInstallingVB] = useState(false);
+  const [showVBRebootModal, setShowVBRebootModal] = useState(false);
   const [isTestingTone, setIsTestingTone] = useState(false);
 
   const [clips, setClips] = useState<SoundboardClip[]>([]);
@@ -956,6 +957,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                   try {
                     await WailsBridge.installVBCable();
                     await refreshAll();
+                    setShowVBRebootModal(true);
                   } catch (e: any) {
                     setErrorMsg(String(e?.message || e));
                   } finally {
@@ -1013,6 +1015,55 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
           )}
         </div>
       </section>
+
+      {/* Post-Install VB-Cable Reboot & Audio Setup Reminder Modal */}
+      {showVBRebootModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowVBRebootModal(false)}
+        >
+          <div
+            className="apple-card max-w-md w-full p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-white">VB-Cable 虚拟声卡安装引导已完成</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  为确保虚拟麦克风正常出声，请务必按以下 3 步检查一次：
+                </p>
+              </div>
+            </div>
+
+            <ol className="space-y-2 text-xs text-slate-300 bg-white/[0.03] border border-white/10 rounded-xl p-3.5 list-decimal list-inside leading-relaxed">
+              <li>
+                <strong className="text-white">建议重启一次电脑（或先重启本软件）</strong>：首次安装虚拟声卡驱动后，重启电脑可让 Windows 音频服务彻底激活虚拟通道。
+              </li>
+              <li>
+                <strong className="text-white">检查 Windows 系统声音设置</strong>：装完驱动后 Windows 常会把默认扬声器和默认麦自动改成 CABLE，请改回你的<strong>物理耳机</strong>和<strong>物理麦克风</strong>。
+              </li>
+              <li>
+                <strong className="text-white">游戏 / 语音软件选 CABLE Output</strong>：在本软件下方选你的物理麦，仅在 LOL / KOOK / YY / 微信里把麦克风选为 <code className="font-mono text-emerald-400">CABLE Output</code>。
+              </li>
+            </ol>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                onClick={() => {
+                  setShowVBRebootModal(false);
+                  refreshAll();
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--theme-primary)] hover:brightness-110 text-white text-xs font-semibold cursor-pointer"
+              >
+                我知道了，刷新检测状态
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
