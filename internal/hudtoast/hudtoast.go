@@ -733,19 +733,19 @@ func renderDynamicIslandPill(hdc uintptr, px, py, pw, ph, scale float32, badge, 
 		cursorX += capW + sc(10)
 	}
 
-	// 6. Clean two-tone main text: muted prefix + crisp pure-white bold hero name
+	// 6. Clean crisp white main text matching app primary text (#f3f5f8) + pure white bold hero name
 	if prefix != "" && fontRegular != 0 {
 		wPref := measureTextWidth(g, fontRegular, sf, prefix)
-		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wPref+sc(8), ph, prefix)
-		cursorX += wPref + sc(2)
+		drawTextAt(g, fontRegular, sf, 0xFFF3F5F8, cursorX, py, wPref+sc(8), ph, prefix)
+		cursorX += wPref + sc(4)
 	}
 	if highlight != "" && fontHighlight != 0 {
 		wHi := measureTextWidth(g, fontHighlight, sf, highlight)
 		drawTextAt(g, fontHighlight, sf, 0xFFFFFFFF, cursorX, py, wHi+sc(8), ph, highlight)
-		cursorX += wHi + sc(2)
+		cursorX += wHi + sc(4)
 	}
 	if suffix != "" && fontRegular != 0 {
 		wSuf := measureTextWidth(g, fontRegular, sf, suffix)
-		drawTextAt(g, fontRegular, sf, 0xFFCBD5E1, cursorX, py, wSuf+sc(8), ph, suffix)
+		drawTextAt(g, fontRegular, sf, 0xFFF3F5F8, cursorX, py, wSuf+sc(8), ph, suffix)
 	}
 }
