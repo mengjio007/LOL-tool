@@ -13,6 +13,7 @@ export interface AIVoiceParams {
   pitchShift: number;
   diffusionSteps: number;
   latencyMode: 'ultra' | 'balanced' | 'stable';
+  deviceMode: 'auto' | 'cuda' | 'cpu';
   noiseGateDb: number;
 }
 
@@ -38,6 +39,7 @@ export class AIVoiceClient {
     pitchShift: 0,
     diffusionSteps: 4,
     latencyMode: 'balanced',
+    deviceMode: 'auto',
     noiseGateDb: -45,
   };
 

@@ -65,6 +65,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [selectedRefVoice, setSelectedRefVoice] = useState('');
   const [pitchShift, setPitchShift] = useState(0);
   const [latencyMode, setLatencyMode] = useState<'ultra' | 'balanced' | 'stable'>('balanced');
+  const [deviceMode, setDeviceMode] = useState<'auto' | 'cuda' | 'cpu'>('auto');
   const [noiseGateDb, setNoiseGateDb] = useState(-45);
   const [volume, setVolume] = useState(100);
 
@@ -268,6 +269,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         modelFile: selectedModelFile,
         pitchShift,
         latencyMode,
+        deviceMode,
         noiseGateDb,
       });
       await client.startLive(selectedInput || undefined);
@@ -862,7 +864,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-300">延迟档位</span>
                   <span className="font-mono text-emerald-400">
-                    {pluginStatus?.hasNvidia
+                    {pluginStatus?.hasNvidia && deviceMode !== 'cpu'
                       ? latencyMode === 'ultra'
                         ? '180ms 极速'
                         : latencyMode === 'stable'
@@ -922,6 +924,43 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 />
               </div>
             </div>
+
+            {/* Optional GPU/CPU Switch (only shown on NVIDIA GPU systems) */}
+            {pluginStatus?.hasNvidia && (
+              <div className="apple-group-row flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-medium text-slate-200">推理计算设备</div>
+                  <div className="text-[11px] text-slate-400">
+                    {deviceMode === 'cpu'
+                      ? '当前强制走 CPU 推理，已释放显卡显存给游戏'
+                      : '优先使用 NVIDIA 独显加速（延迟最低、不占游戏 CPU）'}
+                  </div>
+                </div>
+                <div className="apple-segmented inline-flex text-[11px]">
+                  {(
+                    [
+                      { label: '显卡优先', val: 'auto' },
+                      { label: '强制 CPU', val: 'cpu' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.val}
+                      onClick={() => {
+                        setDeviceMode(opt.val);
+                        getClient().updateParams({ deviceMode: opt.val });
+                      }}
+                      className={`px-3 py-1 rounded-lg cursor-pointer transition-all ${
+                        deviceMode === opt.val
+                          ? 'bg-[var(--theme-primary)] text-white font-semibold'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Volume & Mic */}
             <div className="apple-group-row grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">

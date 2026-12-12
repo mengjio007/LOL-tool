@@ -153,6 +153,8 @@ class RVCRealtimeEngine:
     def __init__(self):
         self.lock = threading.Lock()
         self.device = "cpu"
+        self.cuda_available = False
+        self.device_mode = "auto"
         self.is_half = False
         self.backend_status = "正在初始化 RVC 引擎..."
         self.last_error = ""
@@ -187,15 +189,16 @@ class RVCRealtimeEngine:
             import torch.nn.functional as F
             self.torch = torch
             self.F = F
-            if torch.cuda.is_available():
+            # Always cap CPU threads to half of logical cores so CPU fallback / manual CPU mode never freezes Windows
+            cpu_cnt = os.cpu_count() or 4
+            torch.set_num_threads(max(2, min(4, cpu_cnt // 2)))
+            self.cuda_available = bool(torch.cuda.is_available())
+            if self.cuda_available and self.device_mode in ("auto", "cuda"):
                 self.device = "cuda"
                 self.is_half = True
             else:
                 self.device = "cpu"
                 self.is_half = False
-                # Cap CPU threads to half of logical cores so Windows/UI never freezes during CPU inference
-                cpu_cnt = os.cpu_count() or 4
-                torch.set_num_threads(max(2, min(4, cpu_cnt // 2)))
 
             self.backend_status = f"加载 RVC 网络结构 ({self.device})..."
             self.rvc_classes = _load_rvc_models_module()
@@ -291,10 +294,45 @@ class RVCRealtimeEngine:
             self.diffusion_steps = max(2, min(20, int(cfg["diffusionSteps"])))
         if "latencyMode" in cfg and str(cfg["latencyMode"]) in ("ultra", "balanced", "stable"):
             self.latency_mode = str(cfg["latencyMode"])
+        if "deviceMode" in cfg and str(cfg["deviceMode"]) in ("auto", "cuda", "cpu"):
+            new_mode = str(cfg["deviceMode"])
+            if new_mode != self.device_mode:
+                threading.Thread(target=self.switch_device, args=(new_mode,), daemon=True).start()
         if "noiseGateDb" in cfg:
             self.noise_gate_db = max(-70.0, min(-10.0, float(cfg["noiseGateDb"])))
         if "mixRatio" in cfg:
             self.mix_ratio = max(0.0, min(1.0, float(cfg["mixRatio"])))
+
+    def switch_device(self, mode: str):
+        with self.lock:
+            self.device_mode = mode
+            target = "cuda" if (mode in ("auto", "cuda") and self.cuda_available) else "cpu"
+            target_half = (target == "cuda")
+            if target == self.device and target_half == self.is_half:
+                return
+            try:
+                if self.hubert is not None:
+                    self.hubert = self.hubert.to(target)
+                    self.hubert = self.hubert.half() if target_half else self.hubert.float()
+                if self.fcpe is not None:
+                    self.fcpe = self.fcpe.to(target)
+                if self.net_g is not None:
+                    self.net_g = self.net_g.to(target)
+                    self.net_g = self.net_g.half() if target_half else self.net_g.float()
+                self.device = target
+                self.is_half = target_half
+                if target == "cpu" and self.torch is not None and self.cuda_available:
+                    try:
+                        self.torch.cuda.empty_cache()
+                    except Exception:
+                        pass
+                if self.loaded_model_path:
+                    name = Path(self.loaded_model_path).stem
+                    self.backend_status = f"RVC {self.version} · {name} ({self.device})"
+                elif self.rvc_ready:
+                    self.backend_status = f"RVC 引擎就绪 ({self.device})"
+            except Exception as e:
+                self.last_error = f"切换设备失败: {str(e)[:60]}"
 
     def block_sec(self) -> float:
         if self.device == "cuda":
@@ -339,49 +377,58 @@ class RVCRealtimeEngine:
             g = math.gcd(16000, int(sample_rate))
             wav16 = resample_poly(window_f32, 16000 // g, int(sample_rate) // g).astype(np.float32)
 
-            with torch.no_grad():
-                wav_t = torch.from_numpy(wav16).unsqueeze(0).to(device)
-                hubert_in = wav_t.half() if is_half else wav_t
-                feats = hubert(hubert_in, output_hidden_states=True).last_hidden_state
-                if version == "v1" and feats.shape[-1] == 768:
-                    feats = feats[:, :, :256]
-                feats = F.interpolate(feats.permute(0, 2, 1), scale_factor=2, mode="nearest").permute(0, 2, 1)
-                p_len = feats.shape[1]
-                p_len_t = torch.tensor([p_len], dtype=torch.long, device=device)
-                sid = torch.tensor([0], dtype=torch.long, device=device)
+            with self.lock:
+                net_g = self.net_g
+                hubert = self.hubert
+                fcpe = self.fcpe
+                device = self.device
+                is_half = self.is_half
+                if net_g is None or hubert is None or fcpe is None or torch is None:
+                    self.last_latency_ms = (time.perf_counter() - t0) * 1000.0
+                    return block_only
+                with torch.no_grad():
+                    wav_t = torch.from_numpy(wav16).unsqueeze(0).to(device)
+                    hubert_in = wav_t.half() if is_half else wav_t
+                    feats = hubert(hubert_in, output_hidden_states=True).last_hidden_state
+                    if version == "v1" and feats.shape[-1] == 768:
+                        feats = feats[:, :, :256]
+                    feats = F.interpolate(feats.permute(0, 2, 1), scale_factor=2, mode="nearest").permute(0, 2, 1)
+                    p_len = feats.shape[1]
+                    p_len_t = torch.tensor([p_len], dtype=torch.long, device=device)
+                    sid = torch.tensor([0], dtype=torch.long, device=device)
 
-                if if_f0 == 1:
-                    f0 = fcpe.infer(
-                        wav_t.float().unsqueeze(-1),
-                        sr=16000,
-                        decoder_mode="local_argmax",
-                        threshold=0.006,
-                        f0_min=50,
-                        f0_max=1100,
-                        interp_uv=False,
-                    ).squeeze(0).squeeze(-1)
-                    f0 = f0 * (2.0 ** (self.pitch_shift / 12.0))
-                    if f0.shape[0] < p_len:
-                        f0 = F.pad(f0, (0, p_len - f0.shape[0]))
+                    if if_f0 == 1:
+                        f0 = fcpe.infer(
+                            wav_t.float().unsqueeze(-1),
+                            sr=16000,
+                            decoder_mode="local_argmax",
+                            threshold=0.006,
+                            f0_min=50,
+                            f0_max=1100,
+                            interp_uv=False,
+                        ).squeeze(0).squeeze(-1)
+                        f0 = f0 * (2.0 ** (self.pitch_shift / 12.0))
+                        if f0.shape[0] < p_len:
+                            f0 = F.pad(f0, (0, p_len - f0.shape[0]))
+                        else:
+                            f0 = f0[:p_len]
+
+                        f0_min, f0_max = 50.0, 1100.0
+                        f0_mel_min = 1127.0 * math.log(1.0 + f0_min / 700.0)
+                        f0_mel_max = 1127.0 * math.log(1.0 + f0_max / 700.0)
+                        f0_mel = 1127.0 * torch.log(1.0 + f0 / 700.0)
+                        f0_mel_scaled = torch.where(
+                            f0_mel > 0,
+                            (f0_mel - f0_mel_min) * 254.0 / (f0_mel_max - f0_mel_min) + 1.0,
+                            torch.zeros_like(f0_mel),
+                        )
+                        f0_mel_scaled = torch.where(f0_mel_scaled <= 1.0, torch.ones_like(f0_mel_scaled), f0_mel_scaled)
+                        f0_mel_scaled = torch.where(f0_mel_scaled > 255.0, torch.full_like(f0_mel_scaled, 255.0), f0_mel_scaled)
+                        pitch = torch.round(f0_mel_scaled).long().unsqueeze(0)
+                        pitchf = f0.float().unsqueeze(0)
+                        audio_out = net_g.infer(feats, p_len_t, pitch, pitchf, sid)[0][0, 0].float().cpu().numpy()
                     else:
-                        f0 = f0[:p_len]
-
-                    f0_min, f0_max = 50.0, 1100.0
-                    f0_mel_min = 1127.0 * math.log(1.0 + f0_min / 700.0)
-                    f0_mel_max = 1127.0 * math.log(1.0 + f0_max / 700.0)
-                    f0_mel = 1127.0 * torch.log(1.0 + f0 / 700.0)
-                    f0_mel_scaled = torch.where(
-                        f0_mel > 0,
-                        (f0_mel - f0_mel_min) * 254.0 / (f0_mel_max - f0_mel_min) + 1.0,
-                        torch.zeros_like(f0_mel),
-                    )
-                    f0_mel_scaled = torch.where(f0_mel_scaled <= 1.0, torch.ones_like(f0_mel_scaled), f0_mel_scaled)
-                    f0_mel_scaled = torch.where(f0_mel_scaled > 255.0, torch.full_like(f0_mel_scaled, 255.0), f0_mel_scaled)
-                    pitch = torch.round(f0_mel_scaled).long().unsqueeze(0)
-                    pitchf = f0.float().unsqueeze(0)
-                    audio_out = net_g.infer(feats, p_len_t, pitch, pitchf, sid)[0][0, 0].float().cpu().numpy()
-                else:
-                    audio_out = net_g.infer(feats, p_len_t, sid)[0][0, 0].float().cpu().numpy()
+                        audio_out = net_g.infer(feats, p_len_t, sid)[0][0, 0].float().cpu().numpy()
 
             # 3. Resample tgt_sr -> sample_rate if needed
             if tgt_sr != sample_rate:
@@ -414,6 +461,8 @@ async def health():
         "ok": True,
         "backend": engine.backend_status,
         "device": engine.device,
+        "cudaAvailable": engine.cuda_available,
+        "deviceMode": engine.device_mode,
         "rvcReady": engine.rvc_ready,
         "refVoice": Path(engine.ref_voice_path).name if engine.ref_voice_path else "",
         "modelFile": Path(engine.model_path).name if engine.model_path else "",
