@@ -163,6 +163,7 @@ class RVCRealtimeEngine:
         self.loaded_model_path: Optional[str] = None
         self.pitch_shift: float = 0.0
         self.diffusion_steps: int = 4
+        self.latency_mode: str = "balanced"
         self.noise_gate_db: float = -45.0
         self.mix_ratio: float = 1.0
         self.last_latency_ms: float = 0.0
@@ -288,10 +289,17 @@ class RVCRealtimeEngine:
             self.pitch_shift = max(-12.0, min(12.0, float(cfg["pitchShift"])))
         if "diffusionSteps" in cfg:
             self.diffusion_steps = max(2, min(20, int(cfg["diffusionSteps"])))
+        if "latencyMode" in cfg and str(cfg["latencyMode"]) in ("ultra", "balanced", "stable"):
+            self.latency_mode = str(cfg["latencyMode"])
         if "noiseGateDb" in cfg:
             self.noise_gate_db = max(-70.0, min(-10.0, float(cfg["noiseGateDb"])))
         if "mixRatio" in cfg:
             self.mix_ratio = max(0.0, min(1.0, float(cfg["mixRatio"])))
+
+    def block_sec(self) -> float:
+        if self.device == "cuda":
+            return {"ultra": 0.18, "balanced": 0.32, "stable": 0.48}.get(self.latency_mode, 0.32)
+        return {"ultra": 0.36, "balanced": 0.64, "stable": 0.80}.get(self.latency_mode, 0.64)
 
     def convert_window(self, window_f32: np.ndarray, block_len: int, sample_rate: int) -> np.ndarray:
         """Run real RVC v2/v1 inference on [context + block] and return converted block_len samples at sample_rate."""
@@ -411,6 +419,8 @@ async def health():
         "modelFile": Path(engine.model_path).name if engine.model_path else "",
         "loadedModel": Path(engine.loaded_model_path).name if engine.loaded_model_path else "",
         "latencyMs": round(engine.last_latency_ms, 1),
+        "blockMs": int(round(engine.block_sec() * 1000)),
+        "latencyMode": engine.latency_mode,
         "lastError": engine.last_error,
     }
 
@@ -432,12 +442,11 @@ async def update_config(cfg: dict):
 async def ws_convert(ws: WebSocket):
     await ws.accept()
     rate = int(ws.query_params.get("rate", "48000"))
-    # Rolling block & context sizes (smaller on CUDA GPU for low latency, larger on CPU for stability)
-    block_sec = 0.32 if engine.device == "cuda" else 0.64
+    # Rolling block & context sizes (dynamically adjustable via latencyMode: ultra / balanced / stable)
     ctx_sec = 0.24
     fade_sec = 0.03
 
-    block_len = max(2048, int(rate * block_sec))
+    block_len = max(2048, int(rate * engine.block_sec()))
     ctx_len = int(rate * ctx_sec)
     fade_len = int(rate * fade_sec)
 
@@ -454,6 +463,7 @@ async def ws_convert(ws: WebSocket):
                 try:
                     data = json.loads(msg["text"])
                     engine.set_config(data)
+                    block_len = max(2048, int(rate * engine.block_sec()))
                 except Exception:
                     pass
             elif msg.get("bytes"):

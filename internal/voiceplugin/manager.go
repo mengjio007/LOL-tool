@@ -905,16 +905,11 @@ func (m *Manager) Start() error {
 	chkRVC := exec.Command(pyExe, "-c", "import scipy, transformers, torchfcpe, importlib.util; assert importlib.util.find_spec('inferrvc')")
 	chkRVC.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := chkRVC.Run(); err != nil {
+		mirrors := LoadMirrorConfig()
 		reqPath := filepath.Join(filepath.Dir(script), "requirements.txt")
 		_ = os.WriteFile(reqPath, []byte(sidecarRequirementsTxt), 0644)
-		upCmd := exec.Command(pyExe, "-m", "pip", "install", "-r", reqPath,
-			"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-		upCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		_ = upCmd.Run()
-		rvcCmd := exec.Command(pyExe, "-m", "pip", "install", "inferrvc", "--no-deps",
-			"-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-		rvcCmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		_ = rvcCmd.Run()
+		_ = m.runPipWithMirrors(pyExe, []string{"-m", "pip", "install", "-r", reqPath, "--no-warn-script-location", "--quiet"}, mirrors.PyPIMirrors, "补齐引擎依赖", 50, 80)
+		_ = m.runPipWithMirrors(pyExe, []string{"-m", "pip", "install", "inferrvc", "--no-deps", "--no-warn-script-location", "--quiet"}, mirrors.PyPIMirrors, "补齐合成器", 80, 95)
 	}
 
 	m.mu.Lock()

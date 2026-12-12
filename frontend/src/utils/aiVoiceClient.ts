@@ -12,6 +12,7 @@ export interface AIVoiceParams {
   modelFile: string;
   pitchShift: number;
   diffusionSteps: number;
+  latencyMode: 'ultra' | 'balanced' | 'stable';
   noiseGateDb: number;
 }
 
@@ -36,6 +37,7 @@ export class AIVoiceClient {
     modelFile: '',
     pitchShift: 0,
     diffusionSteps: 4,
+    latencyMode: 'balanced',
     noiseGateDb: -45,
   };
 

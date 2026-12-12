@@ -46,6 +46,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [showAdvancedInstall, setShowAdvancedInstall] = useState(false);
 
   const [isLive, setIsLive] = useState(false);
+  const [liveLatency, setLiveLatency] = useState<{ inferMs: number; blockMs: number; totalMs: number; device: string } | null>(null);
   const [monitorOn, setMonitorOn] = useState(true);
   const [vuLevel, setVuLevel] = useState(0);
   const [voiceMode, setVoiceMode] = useState<'models' | 'zeroshot'>('models');
@@ -63,7 +64,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
   const [selectedRefVoice, setSelectedRefVoice] = useState('');
   const [pitchShift, setPitchShift] = useState(0);
-  const [diffusionSteps, setDiffusionSteps] = useState(4);
+  const [latencyMode, setLatencyMode] = useState<'ultra' | 'balanced' | 'stable'>('balanced');
   const [noiseGateDb, setNoiseGateDb] = useState(-45);
   const [volume, setVolume] = useState(100);
 
@@ -146,8 +147,10 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
   useEffect(() => {
     if (!isLive) {
       setVuLevel(0);
+      setLiveLatency(null);
       return;
     }
+    let alive = true;
     let lastLevel = -1;
     const vuTmr = window.setInterval(() => {
       if (!clientRef.current) return;
@@ -157,18 +160,36 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         setVuLevel(next);
       }
     }, 100);
+    const pollLatency = () => {
+      const ep = pluginStatus?.endpointUrl;
+      if (!ep) return;
+      fetch(`${ep}/health`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!alive || !data) return;
+          const inferMs = Math.max(0, Math.round(Number(data.latencyMs || 0)));
+          const dev = String(data.device || '').toLowerCase();
+          const blockMs = Math.round(Number(data.blockMs || 0)) || (dev === 'cuda' ? 320 : 640);
+          setLiveLatency({ inferMs, blockMs, totalMs: blockMs + inferMs + 60, device: dev });
+        })
+        .catch(() => {});
+    };
+    pollLatency();
+    const latencyTmr = window.setInterval(pollLatency, 1500);
     const statusTmr = window.setInterval(() => {
       WailsBridge.getVoicePluginStatus()
         .then((st) => {
-          if (st) setPluginStatus(st);
+          if (alive && st) setPluginStatus(st);
         })
         .catch(() => {});
     }, 3000);
     return () => {
+      alive = false;
       clearInterval(vuTmr);
+      clearInterval(latencyTmr);
       clearInterval(statusTmr);
     };
-  }, [isLive]);
+  }, [isLive, pluginStatus?.endpointUrl]);
 
   useEffect(() => {
     if (!vbStatus.installed || !isLive) return;
@@ -246,7 +267,7 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
         refVoice: selectedRefVoice,
         modelFile: selectedModelFile,
         pitchShift,
-        diffusionSteps,
+        latencyMode,
         noiseGateDb,
       });
       await client.startLive(selectedInput || undefined);
@@ -540,10 +561,26 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
                 </button>
               </div>
 
-              {/* Live VU Meter */}
-              <div className="flex-1 min-w-[160px] max-w-xs space-y-1">
-                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                  <span>AI 输出电平</span>
+              {/* Live VU Meter & Real-Time Latency */}
+              <div className="flex-1 min-w-[180px] max-w-xs space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400 font-mono">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span>AI 输出电平</span>
+                    {isLive && liveLatency && (
+                      <span
+                        title={`端到端估算总延迟（分块缓冲 ${liveLatency.blockMs}ms + AI 推理 ${liveLatency.inferMs}ms + 音频缓冲 60ms）`}
+                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${
+                          liveLatency.totalMs < 550
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            : liveLatency.totalMs < 950
+                              ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                              : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                        }`}
+                      >
+                        延迟 ~{liveLatency.totalMs}ms · 推理 {liveLatency.inferMs}ms
+                      </span>
+                    )}
+                  </div>
                   <span>{vuLevel}%</span>
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden">
@@ -823,23 +860,38 @@ export function VoiceChangerView({ lang, onActiveChange }: VoiceChangerViewProps
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-300">音质档位</span>
-                  <span className="font-mono text-emerald-400">{diffusionSteps} 步</span>
+                  <span className="text-slate-300">延迟档位</span>
+                  <span className="font-mono text-emerald-400">
+                    {pluginStatus?.hasNvidia
+                      ? latencyMode === 'ultra'
+                        ? '180ms 极速'
+                        : latencyMode === 'stable'
+                          ? '480ms 稳妥'
+                          : '320ms 均衡'
+                      : latencyMode === 'ultra'
+                        ? '360ms 极速'
+                        : latencyMode === 'stable'
+                          ? '800ms 稳妥'
+                          : '640ms 均衡'}
+                  </span>
                 </div>
                 <div className="apple-segmented grid grid-cols-3 text-[11px]">
-                  {[
-                    { label: '极速 4', val: 4 },
-                    { label: '均衡 8', val: 8 },
-                    { label: '高保真 12', val: 12 },
-                  ].map((opt) => (
+                  {(
+                    [
+                      { label: '极速', val: 'ultra', tip: '更低延迟，显卡/CPU 占用略高' },
+                      { label: '均衡', val: 'balanced', tip: '推荐：延迟与流畅度平衡' },
+                      { label: '稳妥', val: 'stable', tip: '音质最连贯、占用最低' },
+                    ] as const
+                  ).map((opt) => (
                     <button
                       key={opt.val}
+                      title={opt.tip}
                       onClick={() => {
-                        setDiffusionSteps(opt.val);
-                        getClient().updateParams({ diffusionSteps: opt.val });
+                        setLatencyMode(opt.val);
+                        getClient().updateParams({ latencyMode: opt.val });
                       }}
                       className={`py-1 rounded-lg cursor-pointer ${
-                        diffusionSteps === opt.val
+                        latencyMode === opt.val
                           ? 'bg-[var(--theme-primary)] text-white font-semibold'
                           : 'text-slate-400 hover:text-white'
                       }`}
