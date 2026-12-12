@@ -15,6 +15,8 @@ import (
 	"time"
 )
 
+const mirrorConfigURL = "https://api.gitcode.com/api/v5/repos/mengjio007/lol-tool/contents/config/mirrors.json?ref=main"
+
 var vbCableDownloadURLs = []string{
 	// 1. GitCode domestic China mirror (base64 OpenAPI v5)
 	"https://api.gitcode.com/api/v5/repos/mengjio007/lol-tool/contents/drivers/VBCABLE_Driver_Pack46.zip?ref=main",
@@ -23,6 +25,36 @@ var vbCableDownloadURLs = []string{
 	// 3. Official VB-Audio fallback
 	"https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip",
 	"https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip",
+}
+
+func loadVBCableDownloadURLs() []string {
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, mirrorConfigURL, nil)
+	if err != nil {
+		return vbCableDownloadURLs
+	}
+	req.Header.Set("User-Agent", "LOL-Helper/2.3")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return vbCableDownloadURLs
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return vbCableDownloadURLs
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return vbCableDownloadURLs
+	}
+	raw := decodeMaybeGitCodeBase64(body)
+	var cfg struct {
+		VBCableURLs []string `json:"vbcable_urls"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err == nil && len(cfg.VBCableURLs) > 0 {
+		return cfg.VBCableURLs
+	}
+	return vbCableDownloadURLs
 }
 
 func isValidZipBytes(b []byte) bool {
@@ -56,12 +88,12 @@ func InstallBundledVBCable() error {
 	zipCachePath := filepath.Join(cacheDir, "lol-helper", "plugins", "ai-voice", "VBCABLE_Driver_Pack.zip")
 
 	var zipBytes []byte
-	if cached, err := os.ReadFile(zipCachePath); err == nil && len(cached) > 100*1024 {
+	if cached, err := os.ReadFile(zipCachePath); err == nil && isValidZipBytes(cached) {
 		zipBytes = cached
 	} else {
 		client := &http.Client{Timeout: 45 * time.Second}
 		var lastErr error
-		for _, u := range vbCableDownloadURLs {
+		for _, u := range loadVBCableDownloadURLs() {
 			req, err := http.NewRequest(http.MethodGet, u, nil)
 			if err != nil {
 				lastErr = err

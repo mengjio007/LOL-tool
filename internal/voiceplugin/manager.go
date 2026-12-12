@@ -323,6 +323,9 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		return nil
 	}
 
+	// Fetch live mirror list from GitCode config/mirrors.json (auto-fallback to built-in defaults)
+	mirrors := LoadMirrorConfig()
+
 	// Choose runtime Python: use verified real system Python venv, OR auto-download 11MB official portable Python 3.11!
 	var runtimePy string
 	if sysPy, ok := findSystemPython(); ok {
@@ -341,7 +344,7 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 		runtimePy = venvPy
 	} else {
 		var err error
-		runtimePy, err = m.bootstrapPortablePython(filepath.Join(dir, "runtime"))
+		runtimePy, err = m.bootstrapPortablePython(filepath.Join(dir, "runtime"), mirrors)
 		if err != nil {
 			m.setErr(err)
 			return err
@@ -351,42 +354,34 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 	if installSeedVC {
 		_, hasNV, _ := DetectGPU()
 		if hasNV {
-			cudaMirrors := []struct {
-				name string
-				url  string
-			}{
-				{"南京大学国内镜像", "https://mirror.nju.edu.cn/pytorch/whl/cu121"},
-				{"上海交大国内镜像", "https://mirror.sjtu.edu.cn/pytorch-wheels/cu121"},
-				{"PyTorch 官方源", "https://download.pytorch.org/whl/cu121"},
-			}
-			for _, mir := range cudaMirrors {
-				m.report("安装 PyTorch CUDA 显卡加速版", 14, fmt.Sprintf("正在通过 %s 下载 PyTorch CUDA（约 2.4 GB）...", mir.name))
-				torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off", "--index-url", mir.url}
+			for _, mir := range mirrors.CUDAMirrors {
+				m.report("安装 PyTorch CUDA 显卡加速版", 14, fmt.Sprintf("正在通过 %s 下载 PyTorch CUDA（约 2.4 GB）...", mir.Name))
+				torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off", "--index-url", mir.URL}
 				if err := m.runPipWithProgress(runtimePy, torchArgs, "安装 PyTorch CUDA 显卡加速版", 15, 55); err == nil {
 					break
 				}
 			}
 		} else {
-			m.report("安装 PyTorch 神经网络运行库", 14, "正在通过清华镜像下载 PyTorch / TorchAudio（CPU 兼容版）...")
-			torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple"}
-			_ = m.runPipWithProgress(runtimePy, torchArgs, "安装 PyTorch 神经网络运行库", 15, 55)
+			m.report("安装 PyTorch 神经网络运行库", 14, "正在通过国内高速镜像下载 PyTorch / TorchAudio（CPU 兼容版）...")
+			torchArgs := []string{"-m", "pip", "install", "torch", "torchaudio", "--no-warn-script-location", "--progress-bar", "off"}
+			_ = m.runPipWithMirrors(runtimePy, torchArgs, mirrors.PyPIMirrors, "安装 PyTorch 神经网络运行库", 15, 55)
 		}
 	}
 
-	m.report("安装 RVC 实时推理核心依赖", 56, "通过国内清华镜像源安装 FastAPI / Transformers / TorchFCPE / SciPy...")
-	pipArgs := []string{"-m", "pip", "install", "-r", reqPath, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--progress-bar", "off"}
-	if err := m.runPipWithProgress(runtimePy, pipArgs, "安装 RVC 实时推理核心依赖", 56, 73); err != nil {
+	m.report("安装 RVC 实时推理核心依赖", 56, "通过国内高速镜像源安装 FastAPI / Transformers / TorchFCPE / SciPy...")
+	pipArgs := []string{"-m", "pip", "install", "-r", reqPath, "--no-warn-script-location", "--progress-bar", "off"}
+	if err := m.runPipWithMirrors(runtimePy, pipArgs, mirrors.PyPIMirrors, "安装 RVC 实时推理核心依赖", 56, 73); err != nil {
 		wrapped := fmt.Errorf("安装核心依赖失败: %v", err)
 		m.setErr(wrapped)
 		return wrapped
 	}
 
 	m.report("安装 RVC 模型合成器", 74, "安装纯 Python 版 RVC 合成器 (inferrvc --no-deps)...")
-	rvcArgs := []string{"-m", "pip", "install", "inferrvc", "--no-deps", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--progress-bar", "off"}
-	_ = m.runPipWithProgress(runtimePy, rvcArgs, "安装 RVC 模型合成器", 74, 77)
+	rvcArgs := []string{"-m", "pip", "install", "inferrvc", "--no-deps", "--no-warn-script-location", "--progress-bar", "off"}
+	_ = m.runPipWithMirrors(runtimePy, rvcArgs, mirrors.PyPIMirrors, "安装 RVC 模型合成器", 74, 77)
 
 	// Pre-download ContentVec base weights (361 MB) in parallel during install so first mic start is instant!
-	if err := m.ensureContentVecAssets(dir); err != nil {
+	if err := m.ensureContentVecAssets(dir, mirrors); err != nil {
 		// Non-fatal: sidecar also has built-in auto-download fallback on startup
 		m.report("底座稍后自动补齐", 97, fmt.Sprintf("ContentVec 底座将在首次开启变声时自动补齐 (%v)", err))
 	}
@@ -394,6 +389,32 @@ func (m *Manager) InstallPlugin(zipSourceURL string, installSeedVC bool) error {
 	_ = os.WriteFile(filepath.Join(dir, ".installed"), []byte(time.Now().Format(time.RFC3339)), 0644)
 	m.report("安装完成", 100, "AI 变声插件安装成功！一键下载预设 .pth 音色后即可开麦变声")
 	return nil
+}
+
+// runPipWithMirrors automatically falls back across PyPI mirrors loaded from GitCode config/mirrors.json
+// so mirror 403/rate-limit errors never break installation.
+func (m *Manager) runPipWithMirrors(pyExe string, baseArgs []string, mirrors []PyPIMirror, stage string, startPct, endPct int) error {
+	if len(mirrors) == 0 {
+		mirrors = DefaultMirrorConfig().PyPIMirrors
+	}
+	var lastErr error
+	for i, mir := range mirrors {
+		if i > 0 {
+			m.report(stage, startPct, fmt.Sprintf("切换至 %s 重试...", mir.Name))
+		}
+		args := make([]string, 0, len(baseArgs)+4)
+		args = append(args, baseArgs...)
+		args = append(args, "-i", mir.URL)
+		if mir.Host != "" {
+			args = append(args, "--trusted-host", mir.Host)
+		}
+		if err := m.runPipWithProgress(pyExe, args, stage, startPct, endPct); err == nil {
+			return nil
+		} else {
+			lastErr = fmt.Errorf("[%s] %v", mir.Name, err)
+		}
+	}
+	return lastErr
 }
 
 // runPipWithProgress executes pip and streams real package download/install status into the UI progress bar.
@@ -467,7 +488,7 @@ func (m *Manager) runPipWithProgress(pyExe string, args []string, stage string, 
 
 // ensureContentVecAssets downloads lengyue233/content-vec-best (config.json + pytorch_model.bin)
 // from hf-mirror using parallel HTTP Range requests so end users get true one-click readiness.
-func (m *Manager) ensureContentVecAssets(pluginDir string) error {
+func (m *Manager) ensureContentVecAssets(pluginDir string, mirrors MirrorConfig) error {
 	hubertDir := filepath.Join(pluginDir, "assets", "content-vec-best")
 	if err := os.MkdirAll(hubertDir, 0755); err != nil {
 		return err
@@ -475,8 +496,8 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 	cfgDst := filepath.Join(hubertDir, "config.json")
 	binDst := filepath.Join(hubertDir, "pytorch_model.bin")
 
-	const cfgURL = "https://hf-mirror.com/lengyue233/content-vec-best/resolve/main/config.json"
-	const binURL = "https://hf-mirror.com/lengyue233/content-vec-best/resolve/main/pytorch_model.bin"
+	cfgURL := mirrors.ContentVecConfigURL
+	binURL := mirrors.ContentVecModelURL
 
 	client := &http.Client{Timeout: 60 * time.Second}
 	if fi, err := os.Stat(cfgDst); err != nil || fi.Size() < 100 {
@@ -660,7 +681,7 @@ func (m *Manager) ensureContentVecAssets(pluginDir string) error {
 	return os.Rename(partPath, binDst)
 }
 
-func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
+func (m *Manager) bootstrapPortablePython(runtimeDir string, mirrorsCfg MirrorConfig) (string, error) {
 	pyExe := filepath.Join(runtimeDir, "python.exe")
 	pipCheck := exec.Command(pyExe, "-m", "pip", "--version")
 	pipCheck.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -674,11 +695,7 @@ func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
 		return "", err
 	}
 
-	mirrors := []string{
-		"https://mirrors.huaweicloud.com/python/3.11.9/python-3.11.9-embed-amd64.zip",
-		"https://registry.npmmirror.com/-/binary/python/3.11.9/python-3.11.9-embed-amd64.zip",
-		"https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
-	}
+	mirrors := mirrorsCfg.PythonEmbedURLs
 
 	m.report("下载独立便携运行环境 (11 MB)", 22, "本机未安装 Python，正在从国内高速镜像拉取独立便携 Python 3.11...")
 	client := &http.Client{Timeout: 90 * time.Second}
@@ -744,10 +761,7 @@ func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
 
 	// Download and run get-pip.py
 	m.report("初始化 pip 包管理器", 45, "正在初始化便携环境包管理器...")
-	pipUrls := []string{
-		"https://bootstrap.pypa.io/get-pip.py",
-		"https://mirrors.aliyun.com/pypi/get-pip.py",
-	}
+	pipUrls := mirrorsCfg.GetPipURLs
 	var getPipBytes []byte
 	for _, u := range pipUrls {
 		resp, err := client.Get(u)
@@ -771,11 +785,26 @@ func (m *Manager) bootstrapPortablePython(runtimeDir string) (string, error) {
 	if err := os.WriteFile(getPipPath, getPipBytes, 0644); err != nil {
 		return "", err
 	}
-	cmd := exec.Command(pyExe, getPipPath, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", "--no-warn-script-location", "--quiet")
-	cmd.Dir = runtimeDir
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("初始化 pip 失败: %v (%s)", err, strings.TrimSpace(string(out)))
+	var pipInitErr error
+	for _, mir := range mirrorsCfg.PyPIMirrors {
+		m.report("初始化 pip 包管理器", 45, fmt.Sprintf("正在通过 %s 初始化 pip...", mir.Name))
+		args := []string{getPipPath, "-i", mir.URL}
+		if mir.Host != "" {
+			args = append(args, "--trusted-host", mir.Host)
+		}
+		args = append(args, "--no-warn-script-location", "--quiet")
+		cmd := exec.Command(pyExe, args...)
+		cmd.Dir = runtimeDir
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		if out, err := cmd.CombinedOutput(); err == nil {
+			pipInitErr = nil
+			break
+		} else {
+			pipInitErr = fmt.Errorf("[%s] %v (%s)", mir.Name, err, strings.TrimSpace(string(out)))
+		}
+	}
+	if pipInitErr != nil {
+		return "", fmt.Errorf("初始化 pip 失败: %v", pipInitErr)
 	}
 	_ = os.Remove(getPipPath)
 	return pyExe, nil
