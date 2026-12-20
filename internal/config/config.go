@@ -86,27 +86,49 @@ type ScreenshotConfig struct {
 	HideWindowOnCapture bool   `json:"hideWindowOnCapture"` // 截图时自动隐藏主窗口
 }
 
+type LiveTranslateConfig struct {
+	Mode                string `json:"mode"`                // "local" | "hybrid" | "cloud"
+	SourceLang          string `json:"sourceLang"`          // "ja" | "en" | "ko" | "auto"
+	TargetLang          string `json:"targetLang"`          // "zh" | "en"
+	FilterLevel         string `json:"filterLevel"`         // "strict" | "normal" | "loose"
+	LocalLLMModel       string `json:"localLlmModel"`       // "sakura" | "qwen" | custom .gguf filename
+	CloudAPIBase        string `json:"cloudApiBase"`        // OpenAI-compatible base URL
+	CloudAPIKey         string `json:"cloudApiKey"`         // API key for cloud LLM
+	CloudModel          string `json:"cloudModel"`          // e.g. "Qwen/Qwen2.5-7B-Instruct"
+	CloudASRMode        string `json:"cloudAsrMode"`        // "whisper_api" | "audio_llm"
+	CloudASREndpoint    string `json:"cloudAsrEndpoint"`    // e.g. "https://api.siliconflow.cn/v1/audio/transcriptions"
+	CloudASRKey         string `json:"cloudAsrKey"`         // Optional separate key for ASR
+	CloudASRModel       string `json:"cloudAsrModel"`       // e.g. "FunAudioLLM/SenseVoiceSmall"
+	ShowOverlay         bool   `json:"showOverlay"`         // Show floating translucent subtitle bar
+	Bilingual           bool   `json:"bilingual"`           // Show original text above translation
+	OverlayFontSize     int    `json:"overlayFontSize"`     // 16..38 (default 22)
+	OverlayOpacity      int    `json:"overlayOpacity"`      // 35..95 (default 78)
+	OverlayClickThrough bool   `json:"overlayClickThrough"` // Mouse pass-through mode
+	OverlayYPercent     int    `json:"overlayYPercent"`     // 10..95 (default 85)
+}
+
 type Config struct {
-	AutoAccept     bool             `json:"autoAccept"`
-	AcceptDelayMs  int              `json:"acceptDelayMs"`
-	AutoQueue      bool             `json:"autoQueue"`
-	TargetMembers  int              `json:"targetMembers"` // 0: 不限, 1: 单人, 2: 双排, 3: 三排, 4: 四排, 5: 五黑
-	AutoPlayAgain  bool             `json:"autoPlayAgain"`
-	AutoHonor      bool             `json:"autoHonor"`
-	StartWithOS    bool             `json:"startWithOS"`
-	MinimizeToTray bool             `json:"minimizeToTray"`
-	AlwaysOnTop    bool             `json:"alwaysOnTop"`
-	Theme          string           `json:"theme"` // "hextech" (黑金), "aurora" (冷炭极光), "arcane" (双城赛博)
-	FontScale      string           `json:"fontScale"` // "auto", "compact", "standard", "large", "extra-large"
-	Algorithm      AlgorithmConfig  `json:"algorithm"`
-	DeathVideo     DeathVideoConfig `json:"deathVideo"`
-	AramBench      AramBenchConfig  `json:"aramBench"`
-	TiltGuard      TiltGuardConfig  `json:"tiltGuard"`
-	SoundPack      SoundPackConfig  `json:"soundPack"`
-	Wellness       WellnessConfig   `json:"wellness"`
-	FriendChat     FriendChatConfig `json:"friendChat"`
-	GamesHub       GamesHubConfig   `json:"gamesHub"`
-	Screenshot     ScreenshotConfig `json:"screenshot"`
+	AutoAccept     bool                `json:"autoAccept"`
+	AcceptDelayMs  int                 `json:"acceptDelayMs"`
+	AutoQueue      bool                `json:"autoQueue"`
+	TargetMembers  int                 `json:"targetMembers"` // 0: 不限, 1: 单人, 2: 双排, 3: 三排, 4: 四排, 5: 五黑
+	AutoPlayAgain  bool                `json:"autoPlayAgain"`
+	AutoHonor      bool                `json:"autoHonor"`
+	StartWithOS    bool                `json:"startWithOS"`
+	MinimizeToTray bool                `json:"minimizeToTray"`
+	AlwaysOnTop    bool                `json:"alwaysOnTop"`
+	Theme          string              `json:"theme"` // "hextech" (黑金), "aurora" (冷炭极光), "arcane" (双城赛博)
+	FontScale      string              `json:"fontScale"` // "auto", "compact", "standard", "large", "extra-large"
+	Algorithm      AlgorithmConfig     `json:"algorithm"`
+	DeathVideo     DeathVideoConfig    `json:"deathVideo"`
+	AramBench      AramBenchConfig     `json:"aramBench"`
+	TiltGuard      TiltGuardConfig     `json:"tiltGuard"`
+	SoundPack      SoundPackConfig     `json:"soundPack"`
+	Wellness       WellnessConfig      `json:"wellness"`
+	FriendChat     FriendChatConfig    `json:"friendChat"`
+	GamesHub       GamesHubConfig      `json:"gamesHub"`
+	Screenshot     ScreenshotConfig    `json:"screenshot"`
+	LiveTranslate  LiveTranslateConfig `json:"liveTranslate"`
 }
 
 var (
@@ -189,6 +211,27 @@ var (
 		HideWindowOnCapture: true,
 	}
 
+	DefaultLiveTranslate = LiveTranslateConfig{
+		Mode:                "local",
+		SourceLang:          "ja",
+		TargetLang:          "zh",
+		FilterLevel:         "strict",
+		LocalLLMModel:       "sakura",
+		CloudAPIBase:        "https://api.siliconflow.cn/v1",
+		CloudAPIKey:         "",
+		CloudModel:          "Qwen/Qwen2.5-7B-Instruct",
+		CloudASRMode:        "whisper_api",
+		CloudASREndpoint:    "https://api.siliconflow.cn/v1/audio/transcriptions",
+		CloudASRKey:         "",
+		CloudASRModel:       "FunAudioLLM/SenseVoiceSmall",
+		ShowOverlay:         true,
+		Bilingual:           false,
+		OverlayFontSize:     22,
+		OverlayOpacity:      78,
+		OverlayClickThrough: false,
+		OverlayYPercent:     85,
+	}
+
 	defaultConfig = Config{
 		AutoAccept:     true,
 		AcceptDelayMs:  800,
@@ -210,6 +253,7 @@ var (
 		FriendChat:     DefaultFriendChat,
 		GamesHub:       DefaultGamesHub,
 		Screenshot:     DefaultScreenshot,
+		LiveTranslate:  DefaultLiveTranslate,
 	}
 	cfgMu      sync.RWMutex
 	saveMu     sync.Mutex
@@ -293,6 +337,45 @@ func Normalize(cfg *Config) {
 	}
 	if cfg.Screenshot.Hotkey == "" {
 		cfg.Screenshot = DefaultScreenshot
+	}
+	if cfg.LiveTranslate.Mode != "local" && cfg.LiveTranslate.Mode != "hybrid" && cfg.LiveTranslate.Mode != "cloud" {
+		cfg.LiveTranslate.Mode = DefaultLiveTranslate.Mode
+	}
+	if cfg.LiveTranslate.SourceLang == "" {
+		cfg.LiveTranslate.SourceLang = DefaultLiveTranslate.SourceLang
+	}
+	if cfg.LiveTranslate.TargetLang == "" {
+		cfg.LiveTranslate.TargetLang = DefaultLiveTranslate.TargetLang
+	}
+	if cfg.LiveTranslate.FilterLevel != "strict" && cfg.LiveTranslate.FilterLevel != "normal" && cfg.LiveTranslate.FilterLevel != "loose" {
+		cfg.LiveTranslate.FilterLevel = DefaultLiveTranslate.FilterLevel
+	}
+	if cfg.LiveTranslate.LocalLLMModel == "" {
+		cfg.LiveTranslate.LocalLLMModel = DefaultLiveTranslate.LocalLLMModel
+	}
+	if cfg.LiveTranslate.CloudAPIBase == "" {
+		cfg.LiveTranslate.CloudAPIBase = DefaultLiveTranslate.CloudAPIBase
+	}
+	if cfg.LiveTranslate.CloudModel == "" {
+		cfg.LiveTranslate.CloudModel = DefaultLiveTranslate.CloudModel
+	}
+	if cfg.LiveTranslate.CloudASRMode != "whisper_api" && cfg.LiveTranslate.CloudASRMode != "audio_llm" {
+		cfg.LiveTranslate.CloudASRMode = DefaultLiveTranslate.CloudASRMode
+	}
+	if cfg.LiveTranslate.CloudASREndpoint == "" {
+		cfg.LiveTranslate.CloudASREndpoint = DefaultLiveTranslate.CloudASREndpoint
+	}
+	if cfg.LiveTranslate.CloudASRModel == "" {
+		cfg.LiveTranslate.CloudASRModel = DefaultLiveTranslate.CloudASRModel
+	}
+	if cfg.LiveTranslate.OverlayFontSize < 16 || cfg.LiveTranslate.OverlayFontSize > 38 {
+		cfg.LiveTranslate.OverlayFontSize = DefaultLiveTranslate.OverlayFontSize
+	}
+	if cfg.LiveTranslate.OverlayOpacity < 35 || cfg.LiveTranslate.OverlayOpacity > 95 {
+		cfg.LiveTranslate.OverlayOpacity = DefaultLiveTranslate.OverlayOpacity
+	}
+	if cfg.LiveTranslate.OverlayYPercent < 10 || cfg.LiveTranslate.OverlayYPercent > 95 {
+		cfg.LiveTranslate.OverlayYPercent = DefaultLiveTranslate.OverlayYPercent
 	}
 }
 

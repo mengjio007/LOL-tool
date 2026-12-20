@@ -423,6 +423,89 @@ export interface PlayerNote {
   updatedAt?: string;
 }
 
+export interface LiveTranslateConfig {
+  mode: 'local' | 'hybrid' | 'cloud';
+  sourceLang: 'ja' | 'en' | 'ko' | 'auto';
+  targetLang: 'zh' | 'en';
+  filterLevel: 'strict' | 'normal' | 'loose';
+  localLlmModel: string;
+  cloudApiBase: string;
+  cloudApiKey: string;
+  cloudModel: string;
+  cloudAsrMode: 'whisper_api' | 'audio_llm';
+  cloudAsrEndpoint: string;
+  cloudAsrKey: string;
+  cloudAsrModel: string;
+  showOverlay: boolean;
+  bilingual: boolean;
+  overlayFontSize: number;
+  overlayOpacity: number;
+  overlayClickThrough: boolean;
+  overlayYPercent: number;
+}
+
+export const defaultLiveTranslateConfig: LiveTranslateConfig = {
+  mode: 'local',
+  sourceLang: 'ja',
+  targetLang: 'zh',
+  filterLevel: 'strict',
+  localLlmModel: 'sakura',
+  cloudApiBase: 'https://api.siliconflow.cn/v1',
+  cloudApiKey: '',
+  cloudModel: 'Qwen/Qwen2.5-7B-Instruct',
+  cloudAsrMode: 'whisper_api',
+  cloudAsrEndpoint: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+  cloudAsrKey: '',
+  cloudAsrModel: 'FunAudioLLM/SenseVoiceSmall',
+  showOverlay: true,
+  bilingual: false,
+  overlayFontSize: 22,
+  overlayOpacity: 78,
+  overlayClickThrough: false,
+  overlayYPercent: 85,
+};
+
+export interface LiveTranslateLocalModel {
+  key: string;
+  name: string;
+  fileName: string;
+  sizeMb: number;
+  installed: boolean;
+  isCustom: boolean;
+}
+
+export interface LiveTranslateStatus {
+  asrInstalled: boolean;
+  llamaInstalled: boolean;
+  llmInstalled: boolean;
+  running: boolean;
+  installing: boolean;
+  activeMode: string;
+  backendLabel: string;
+  pluginDir: string;
+  installSizeMb: number;
+  lastLatencyMs: number;
+  filteredCount: number;
+  lastError: string;
+  models: LiveTranslateLocalModel[];
+}
+
+export interface LiveTranslateSubtitle {
+  id: number;
+  timestamp: string;
+  original: string;
+  translated: string;
+  latencyMs: number;
+  mode: string;
+  filtered?: boolean;
+}
+
+export interface LiveTranslateProgress {
+  stage: string;
+  percent: number;
+  detail: string;
+}
+
 export interface Config {
   autoAccept: boolean;
   acceptDelayMs: number;
@@ -444,6 +527,7 @@ export interface Config {
   friendChat?: FriendChatConfig;
   gamesHub?: GamesHubConfig;
   screenshot?: ScreenshotConfig;
+  liveTranslate?: LiveTranslateConfig;
 }
 
 export interface DeathInfo {
@@ -743,6 +827,19 @@ declare global {
           NovelRemoveShelfBook: (id: string) => Promise<void>;
           NovelImportLocalTXT: () => Promise<NovelShelfBook>;
           PreviewAramHUDToast: () => Promise<void>;
+          // AI Real-Time Video Subtitle Translator
+          GetLiveTranslateStatus: () => Promise<LiveTranslateStatus>;
+          ListLiveTranslateModels: () => Promise<LiveTranslateLocalModel[]>;
+          InstallLiveTranslateASR: () => Promise<void>;
+          InstallLiveTranslateLocalLLM: (modelKey: string) => Promise<void>;
+          InstallLiveTranslateFullLocal: (modelKey: string) => Promise<void>;
+          ImportLocalTranslateGGUF: () => Promise<string>;
+          StartLiveTranslate: (cfg: LiveTranslateConfig) => Promise<void>;
+          StopLiveTranslate: () => Promise<void>;
+          UpdateLiveTranslateConfig: (cfg: LiveTranslateConfig) => Promise<void>;
+          PreviewLiveTranslateOverlay: (cfg: LiveTranslateConfig) => Promise<void>;
+          UninstallLiveTranslate: () => Promise<void>;
+          OpenLiveTranslateDir: () => Promise<void>;
           GetMatchDetail: (gameID: number) => Promise<MatchDetail | null>;
           SearchPlayerAnalysis: (query: string) => Promise<PlayerAnalysis>;
           CheckForUpdate: () => Promise<UpdateInfo>;
@@ -1786,6 +1883,105 @@ export const WailsBridge = {
   onVoicePluginProgress(callback: (p: VoicePluginProgress) => void): () => void {
     return subscribeWailsEvent('voiceplugin:progress', (p: VoicePluginProgress) => {
       if (p) callback(p);
+    });
+  },
+
+  async getLiveTranslateStatus(): Promise<LiveTranslateStatus | null> {
+    if (window.go?.main?.App?.GetLiveTranslateStatus) {
+      return await window.go.main.App.GetLiveTranslateStatus();
+    }
+    return null;
+  },
+
+  async listLiveTranslateModels(): Promise<LiveTranslateLocalModel[]> {
+    if (window.go?.main?.App?.ListLiveTranslateModels) {
+      return (await window.go.main.App.ListLiveTranslateModels()) || [];
+    }
+    return [];
+  },
+
+  async installLiveTranslateASR(): Promise<void> {
+    if (window.go?.main?.App?.InstallLiveTranslateASR) {
+      await window.go.main.App.InstallLiveTranslateASR();
+    }
+  },
+
+  async installLiveTranslateLocalLLM(modelKey: string): Promise<void> {
+    if (window.go?.main?.App?.InstallLiveTranslateLocalLLM) {
+      await window.go.main.App.InstallLiveTranslateLocalLLM(modelKey);
+    }
+  },
+
+  async installLiveTranslateFullLocal(modelKey: string): Promise<void> {
+    if (window.go?.main?.App?.InstallLiveTranslateFullLocal) {
+      await window.go.main.App.InstallLiveTranslateFullLocal(modelKey);
+    }
+  },
+
+  async importLocalTranslateGGUF(): Promise<string> {
+    if (window.go?.main?.App?.ImportLocalTranslateGGUF) {
+      return (await window.go.main.App.ImportLocalTranslateGGUF()) || '';
+    }
+    return '';
+  },
+
+  async startLiveTranslate(cfg: LiveTranslateConfig): Promise<void> {
+    if (window.go?.main?.App?.StartLiveTranslate) {
+      await window.go.main.App.StartLiveTranslate(cfg);
+    }
+  },
+
+  async stopLiveTranslate(): Promise<void> {
+    if (window.go?.main?.App?.StopLiveTranslate) {
+      await window.go.main.App.StopLiveTranslate();
+    }
+  },
+
+  async updateLiveTranslateConfig(cfg: LiveTranslateConfig): Promise<void> {
+    if (window.go?.main?.App?.UpdateLiveTranslateConfig) {
+      await window.go.main.App.UpdateLiveTranslateConfig(cfg);
+    }
+  },
+
+  async previewLiveTranslateOverlay(cfg: LiveTranslateConfig): Promise<void> {
+    if (window.go?.main?.App?.PreviewLiveTranslateOverlay) {
+      await window.go.main.App.PreviewLiveTranslateOverlay(cfg);
+    }
+  },
+
+  async uninstallLiveTranslate(): Promise<void> {
+    if (window.go?.main?.App?.UninstallLiveTranslate) {
+      await window.go.main.App.UninstallLiveTranslate();
+    }
+  },
+
+  async openLiveTranslateDir(): Promise<void> {
+    if (window.go?.main?.App?.OpenLiveTranslateDir) {
+      await window.go.main.App.OpenLiveTranslateDir();
+    }
+  },
+
+  onLiveTranslateProgress(callback: (p: LiveTranslateProgress) => void): () => void {
+    return subscribeWailsEvent('livetranslate:progress', (p: LiveTranslateProgress) => {
+      if (p) callback(p);
+    });
+  },
+
+  onLiveTranslateSubtitle(callback: (sub: LiveTranslateSubtitle) => void): () => void {
+    return subscribeWailsEvent('livetranslate:subtitle', (sub: LiveTranslateSubtitle) => {
+      if (sub) callback(sub);
+    });
+  },
+
+  onLiveTranslateLevel(callback: (lvl: number) => void): () => void {
+    return subscribeWailsEvent('livetranslate:level', (lvl: number) => {
+      if (typeof lvl === 'number') callback(lvl);
+    });
+  },
+
+  onLiveTranslateStatus(callback: (st: LiveTranslateStatus) => void): () => void {
+    return subscribeWailsEvent('livetranslate:status', (st: LiveTranslateStatus) => {
+      if (st) callback(st);
     });
   },
 

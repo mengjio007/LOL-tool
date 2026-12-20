@@ -34,6 +34,54 @@ export namespace analysis {
 	        this.winRate = source["winRate"];
 	    }
 	}
+	export class RecentMatchItem {
+	    gameId: number;
+	    queueId: number;
+	    queueName: string;
+	    gameMode: string;
+	    gameCreation: number;
+	    gameDuration: number;
+	    championId: number;
+	    championName: string;
+	    champLevel: number;
+	    win: boolean;
+	    kills: number;
+	    deaths: number;
+	    assists: number;
+	    damageDealt: number;
+	    damageTaken: number;
+	    goldEarned: number;
+	    cs: number;
+	    items: number[];
+	    multiKill?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecentMatchItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.gameId = source["gameId"];
+	        this.queueId = source["queueId"];
+	        this.queueName = source["queueName"];
+	        this.gameMode = source["gameMode"];
+	        this.gameCreation = source["gameCreation"];
+	        this.gameDuration = source["gameDuration"];
+	        this.championId = source["championId"];
+	        this.championName = source["championName"];
+	        this.champLevel = source["champLevel"];
+	        this.win = source["win"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.assists = source["assists"];
+	        this.damageDealt = source["damageDealt"];
+	        this.damageTaken = source["damageTaken"];
+	        this.goldEarned = source["goldEarned"];
+	        this.cs = source["cs"];
+	        this.items = source["items"];
+	        this.multiKill = source["multiKill"];
+	    }
+	}
 	export class PlayerAnalysis {
 	    summonerId: number;
 	    puuid: string;
@@ -72,6 +120,7 @@ export namespace analysis {
 	    isTilted: boolean;
 	    tags: string[];
 	    topChampions: ChampionStat[];
+	    recentMatches: RecentMatchItem[];
 	    premadeGroup: string;
 	    premadeSize: number;
 	    userTag: string;
@@ -120,6 +169,7 @@ export namespace analysis {
 	        this.isTilted = source["isTilted"];
 	        this.tags = source["tags"];
 	        this.topChampions = this.convertValues(source["topChampions"], ChampionStat);
+	        this.recentMatches = this.convertValues(source["recentMatches"], RecentMatchItem);
 	        this.premadeGroup = source["premadeGroup"];
 	        this.premadeSize = source["premadeSize"];
 	        this.userTag = source["userTag"];
@@ -182,6 +232,96 @@ export namespace analysis {
 		    return a;
 		}
 	}
+	export class MatchDetailPlayer {
+	    summonerName: string;
+	    puuid: string;
+	    teamId: number;
+	    championId: number;
+	    championName: string;
+	    champLevel: number;
+	    win: boolean;
+	    kills: number;
+	    deaths: number;
+	    assists: number;
+	    damageDealt: number;
+	    damageTaken: number;
+	    damagePercent: number;
+	    goldEarned: number;
+	    cs: number;
+	    items: number[];
+	    multiKill?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MatchDetailPlayer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.summonerName = source["summonerName"];
+	        this.puuid = source["puuid"];
+	        this.teamId = source["teamId"];
+	        this.championId = source["championId"];
+	        this.championName = source["championName"];
+	        this.champLevel = source["champLevel"];
+	        this.win = source["win"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.assists = source["assists"];
+	        this.damageDealt = source["damageDealt"];
+	        this.damageTaken = source["damageTaken"];
+	        this.damagePercent = source["damagePercent"];
+	        this.goldEarned = source["goldEarned"];
+	        this.cs = source["cs"];
+	        this.items = source["items"];
+	        this.multiKill = source["multiKill"];
+	    }
+	}
+	export class MatchDetail {
+	    gameId: number;
+	    queueName: string;
+	    gameDuration: number;
+	    blueWin: boolean;
+	    blueKills: number;
+	    redKills: number;
+	    blueTeam: MatchDetailPlayer[];
+	    redTeam: MatchDetailPlayer[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MatchDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.gameId = source["gameId"];
+	        this.queueName = source["queueName"];
+	        this.gameDuration = source["gameDuration"];
+	        this.blueWin = source["blueWin"];
+	        this.blueKills = source["blueKills"];
+	        this.redKills = source["redKills"];
+	        this.blueTeam = this.convertValues(source["blueTeam"], MatchDetailPlayer);
+	        this.redTeam = this.convertValues(source["redTeam"], MatchDetailPlayer);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
 	
 	export class TodayStats {
 	    date: string;
@@ -321,6 +461,52 @@ export namespace config {
 	        this.enabled = source["enabled"];
 	        this.autoSwap = source["autoSwap"];
 	        this.favoriteChampions = source["favoriteChampions"];
+	    }
+	}
+	export class LiveTranslateConfig {
+	    mode: string;
+	    sourceLang: string;
+	    targetLang: string;
+	    filterLevel: string;
+	    localLlmModel: string;
+	    cloudApiBase: string;
+	    cloudApiKey: string;
+	    cloudModel: string;
+	    cloudAsrMode: string;
+	    cloudAsrEndpoint: string;
+	    cloudAsrKey: string;
+	    cloudAsrModel: string;
+	    showOverlay: boolean;
+	    bilingual: boolean;
+	    overlayFontSize: number;
+	    overlayOpacity: number;
+	    overlayClickThrough: boolean;
+	    overlayYPercent: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LiveTranslateConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.sourceLang = source["sourceLang"];
+	        this.targetLang = source["targetLang"];
+	        this.filterLevel = source["filterLevel"];
+	        this.localLlmModel = source["localLlmModel"];
+	        this.cloudApiBase = source["cloudApiBase"];
+	        this.cloudApiKey = source["cloudApiKey"];
+	        this.cloudModel = source["cloudModel"];
+	        this.cloudAsrMode = source["cloudAsrMode"];
+	        this.cloudAsrEndpoint = source["cloudAsrEndpoint"];
+	        this.cloudAsrKey = source["cloudAsrKey"];
+	        this.cloudAsrModel = source["cloudAsrModel"];
+	        this.showOverlay = source["showOverlay"];
+	        this.bilingual = source["bilingual"];
+	        this.overlayFontSize = source["overlayFontSize"];
+	        this.overlayOpacity = source["overlayOpacity"];
+	        this.overlayClickThrough = source["overlayClickThrough"];
+	        this.overlayYPercent = source["overlayYPercent"];
 	    }
 	}
 	export class ScreenshotConfig {
@@ -490,6 +676,7 @@ export namespace config {
 	    friendChat: FriendChatConfig;
 	    gamesHub: GamesHubConfig;
 	    screenshot: ScreenshotConfig;
+	    liveTranslate: LiveTranslateConfig;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -517,6 +704,7 @@ export namespace config {
 	        this.friendChat = this.convertValues(source["friendChat"], FriendChatConfig);
 	        this.gamesHub = this.convertValues(source["gamesHub"], GamesHubConfig);
 	        this.screenshot = this.convertValues(source["screenshot"], ScreenshotConfig);
+	        this.liveTranslate = this.convertValues(source["liveTranslate"], LiveTranslateConfig);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -537,6 +725,7 @@ export namespace config {
 		    return a;
 		}
 	}
+	
 	
 	
 	
@@ -1249,6 +1438,87 @@ export namespace lcu {
 
 }
 
+export namespace livetranslate {
+	
+	export class LocalModelInfo {
+	    key: string;
+	    name: string;
+	    fileName: string;
+	    sizeMb: number;
+	    installed: boolean;
+	    isCustom: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalModelInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.fileName = source["fileName"];
+	        this.sizeMb = source["sizeMb"];
+	        this.installed = source["installed"];
+	        this.isCustom = source["isCustom"];
+	    }
+	}
+	export class Status {
+	    asrInstalled: boolean;
+	    llamaInstalled: boolean;
+	    llmInstalled: boolean;
+	    running: boolean;
+	    installing: boolean;
+	    activeMode: string;
+	    backendLabel: string;
+	    pluginDir: string;
+	    installSizeMb: number;
+	    lastLatencyMs: number;
+	    filteredCount: number;
+	    lastError: string;
+	    models: LocalModelInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.asrInstalled = source["asrInstalled"];
+	        this.llamaInstalled = source["llamaInstalled"];
+	        this.llmInstalled = source["llmInstalled"];
+	        this.running = source["running"];
+	        this.installing = source["installing"];
+	        this.activeMode = source["activeMode"];
+	        this.backendLabel = source["backendLabel"];
+	        this.pluginDir = source["pluginDir"];
+	        this.installSizeMb = source["installSizeMb"];
+	        this.lastLatencyMs = source["lastLatencyMs"];
+	        this.filteredCount = source["filteredCount"];
+	        this.lastError = source["lastError"];
+	        this.models = this.convertValues(source["models"], LocalModelInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace main {
 	
 	export class SoundboardClip {
@@ -1265,6 +1535,344 @@ export namespace main {
 	        this.name = source["name"];
 	        this.fileName = source["fileName"];
 	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+
+}
+
+export namespace novel {
+	
+	export class BookSourceHit {
+	    sourceId: string;
+	    sourceName: string;
+	    bookUrl: string;
+	    lastChapter: string;
+	    latencyMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BookSourceHit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceId = source["sourceId"];
+	        this.sourceName = source["sourceName"];
+	        this.bookUrl = source["bookUrl"];
+	        this.lastChapter = source["lastChapter"];
+	        this.latencyMs = source["latencyMs"];
+	    }
+	}
+	export class AggregatedBook {
+	    key: string;
+	    name: string;
+	    author: string;
+	    kind: string;
+	    wordCount: string;
+	    lastChapter: string;
+	    intro: string;
+	    coverUrl: string;
+	    sourceCount: number;
+	    sources: BookSourceHit[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AggregatedBook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.author = source["author"];
+	        this.kind = source["kind"];
+	        this.wordCount = source["wordCount"];
+	        this.lastChapter = source["lastChapter"];
+	        this.intro = source["intro"];
+	        this.coverUrl = source["coverUrl"];
+	        this.sourceCount = source["sourceCount"];
+	        this.sources = this.convertValues(source["sources"], BookSourceHit);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RuleContent {
+	    content?: string;
+	    nextContentUrl?: string;
+	    replaceRegex?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuleContent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.content = source["content"];
+	        this.nextContentUrl = source["nextContentUrl"];
+	        this.replaceRegex = source["replaceRegex"];
+	    }
+	}
+	export class RuleToc {
+	    chapterList?: string;
+	    chapterName?: string;
+	    chapterUrl?: string;
+	    nextTocUrl?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuleToc(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.chapterList = source["chapterList"];
+	        this.chapterName = source["chapterName"];
+	        this.chapterUrl = source["chapterUrl"];
+	        this.nextTocUrl = source["nextTocUrl"];
+	    }
+	}
+	export class RuleBookInfo {
+	    name?: string;
+	    author?: string;
+	    intro?: string;
+	    coverUrl?: string;
+	    lastChapter?: string;
+	    tocUrl?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuleBookInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.author = source["author"];
+	        this.intro = source["intro"];
+	        this.coverUrl = source["coverUrl"];
+	        this.lastChapter = source["lastChapter"];
+	        this.tocUrl = source["tocUrl"];
+	    }
+	}
+	export class RuleSearch {
+	    bookList?: string;
+	    name?: string;
+	    author?: string;
+	    kind?: string;
+	    wordCount?: string;
+	    lastChapter?: string;
+	    intro?: string;
+	    coverUrl?: string;
+	    bookUrl?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RuleSearch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bookList = source["bookList"];
+	        this.name = source["name"];
+	        this.author = source["author"];
+	        this.kind = source["kind"];
+	        this.wordCount = source["wordCount"];
+	        this.lastChapter = source["lastChapter"];
+	        this.intro = source["intro"];
+	        this.coverUrl = source["coverUrl"];
+	        this.bookUrl = source["bookUrl"];
+	    }
+	}
+	export class BookSource {
+	    id: string;
+	    bookSourceName: string;
+	    bookSourceUrl: string;
+	    bookSourceGroup?: string;
+	    bookSourceType?: number;
+	    enabled: boolean;
+	    header?: string;
+	    searchUrl?: string;
+	    ruleSearch?: RuleSearch;
+	    ruleBookInfo?: RuleBookInfo;
+	    ruleToc?: RuleToc;
+	    ruleContent?: RuleContent;
+	    isBuiltIn?: boolean;
+	    lastLatencyMs?: number;
+	    lastStatus?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BookSource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.bookSourceName = source["bookSourceName"];
+	        this.bookSourceUrl = source["bookSourceUrl"];
+	        this.bookSourceGroup = source["bookSourceGroup"];
+	        this.bookSourceType = source["bookSourceType"];
+	        this.enabled = source["enabled"];
+	        this.header = source["header"];
+	        this.searchUrl = source["searchUrl"];
+	        this.ruleSearch = this.convertValues(source["ruleSearch"], RuleSearch);
+	        this.ruleBookInfo = this.convertValues(source["ruleBookInfo"], RuleBookInfo);
+	        this.ruleToc = this.convertValues(source["ruleToc"], RuleToc);
+	        this.ruleContent = this.convertValues(source["ruleContent"], RuleContent);
+	        this.isBuiltIn = source["isBuiltIn"];
+	        this.lastLatencyMs = source["lastLatencyMs"];
+	        this.lastStatus = source["lastStatus"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ChapterContent {
+	    title: string;
+	    paragraphs: string[];
+	    wordCount: number;
+	    sourceName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChapterContent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.paragraphs = source["paragraphs"];
+	        this.wordCount = source["wordCount"];
+	        this.sourceName = source["sourceName"];
+	    }
+	}
+	export class ChapterItem {
+	    index: number;
+	    title: string;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChapterItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.title = source["title"];
+	        this.url = source["url"];
+	    }
+	}
+	
+	
+	
+	
+	export class ShelfBook {
+	    id: string;
+	    name: string;
+	    author: string;
+	    coverUrl: string;
+	    intro: string;
+	    kind: string;
+	    lastChapter: string;
+	    sourceId: string;
+	    sourceName: string;
+	    bookUrl: string;
+	    sources?: BookSourceHit[];
+	    isLocal: boolean;
+	    localFile?: string;
+	    chapterIndex: number;
+	    chapterTitle: string;
+	    totalChapters: number;
+	    scrollPercent: number;
+	    updatedAt: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ShelfBook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.author = source["author"];
+	        this.coverUrl = source["coverUrl"];
+	        this.intro = source["intro"];
+	        this.kind = source["kind"];
+	        this.lastChapter = source["lastChapter"];
+	        this.sourceId = source["sourceId"];
+	        this.sourceName = source["sourceName"];
+	        this.bookUrl = source["bookUrl"];
+	        this.sources = this.convertValues(source["sources"], BookSourceHit);
+	        this.isLocal = source["isLocal"];
+	        this.localFile = source["localFile"];
+	        this.chapterIndex = source["chapterIndex"];
+	        this.chapterTitle = source["chapterTitle"];
+	        this.totalChapters = source["totalChapters"];
+	        this.scrollPercent = source["scrollPercent"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SourceTestResult {
+	    sourceId: string;
+	    sourceName: string;
+	    ok: boolean;
+	    latencyMs: number;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourceTestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceId = source["sourceId"];
+	        this.sourceName = source["sourceName"];
+	        this.ok = source["ok"];
+	        this.latencyMs = source["latencyMs"];
+	        this.detail = source["detail"];
 	    }
 	}
 

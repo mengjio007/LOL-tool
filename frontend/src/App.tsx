@@ -10,6 +10,7 @@ import {
   defaultFriendChatConfig,
   defaultGamesHubConfig,
   defaultScreenshotConfig,
+  defaultLiveTranslateConfig,
 } from './services/wailsBridge';
 import type {
   Config,
@@ -29,6 +30,7 @@ import type {
   ScreenshotConfig,
   ScreenshotCaptureResult,
   ScreenshotHotkeyStatus,
+  LiveTranslateConfig,
 } from './services/wailsBridge';
 import {
   Zap,
@@ -82,6 +84,7 @@ import {
   Camera,
   Wrench,
   BookOpen,
+  Languages,
 } from 'lucide-react';
 import { translations, translateLog, translateStatusMessage, type Language } from './i18n/translations';
 import { PlayerSearchView } from './components/PlayerSearchView';
@@ -90,6 +93,7 @@ import { InGameMiniBar } from './components/InGameMiniBar';
 import { DeathVideoOverlay } from './components/DeathVideoOverlay';
 import { FriendsChatView } from './components/FriendsChatView';
 import { VoiceChangerView } from './components/VoiceChangerView';
+import { LiveTranslateView } from './components/LiveTranslateView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HubOverviewView } from './components/games/HubOverviewView';
 import { SingleplayerHubView } from './components/games/SingleplayerHubView';
@@ -139,7 +143,8 @@ export default function App() {
     | 'toolbox'
     | 'novel'
     | 'companion'
-    | 'voice';
+    | 'voice'
+    | 'translate';
 
   const [activeWorkspace, setActiveWorkspace] = useState<GameWorkspaceId>('lol');
   const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
@@ -176,6 +181,7 @@ export default function App() {
     message: '',
   });
   const [isVoiceLive, setIsVoiceLive] = useState(false);
+  const [isTranslateLive, setIsTranslateLive] = useState(false);
   const [teamFilter, setTeamFilter] = useState<'all' | 'blue' | 'red'>('all');
   const [isRefreshingAnalysis, setIsRefreshingAnalysis] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -215,6 +221,7 @@ export default function App() {
     wellness: defaultWellnessConfig,
     gamesHub: defaultGamesHubConfig,
     screenshot: defaultScreenshotConfig,
+    liveTranslate: defaultLiveTranslateConfig,
   });
 
   const [status, setStatus] = useState<ServiceStatus>({
@@ -1042,6 +1049,8 @@ export default function App() {
       ? (lang === 'en' ? 'Novel Reader' : '小说阅读器')
       : activeTab === 'companion'
       ? (lang === 'en' ? 'Desktop Companion' : '桌面伴侣')
+      : activeTab === 'translate'
+      ? (lang === 'en' ? 'Live Subtitle Translator' : '实时翻译字幕')
       : (lang === 'en' ? 'Voice Changer' : '实时变声器');
 
   const enabledModules = config.gamesHub?.enabledModules || defaultGamesHubConfig.enabledModules;
@@ -1124,6 +1133,7 @@ export default function App() {
       icon: BookOpen,
     },
     { id: 'voice', label: lang === 'en' ? 'Voice Changer' : '实时变声器', icon: Mic, badge: isVoiceLive },
+    { id: 'translate', label: lang === 'en' ? 'Live Translate' : '实时翻译', icon: Languages, badge: isTranslateLive },
     {
       id: 'companion',
       label: lang === 'en' ? 'Companion' : '桌面伴侣',
@@ -1370,7 +1380,7 @@ export default function App() {
                   {item.badge ? (
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        isActive ? 'bg-white' : item.id === 'voice' ? 'bg-[#30d158]' : 'bg-amber-400'
+                        isActive ? 'bg-white' : item.id === 'voice' || item.id === 'translate' ? 'bg-[#30d158]' : 'bg-amber-400'
                       }`}
                     />
                   ) : null}
@@ -1583,7 +1593,19 @@ export default function App() {
             </ErrorBoundary>
           </div>
 
-          <div key={activeTab} className={activeTab === 'voice' ? 'hidden' : 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in'}>
+          {/* Persistent Real-Time Video Subtitle Translator */}
+          <div className={activeTab === 'translate' ? 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in' : 'hidden'}>
+            <ErrorBoundary fallbackTitle="实时翻译模块异常">
+              <LiveTranslateView
+                lang={lang}
+                config={config.liveTranslate || defaultLiveTranslateConfig}
+                onChangeConfig={(next: LiveTranslateConfig) => updateConfig({ liveTranslate: next })}
+                onActiveChange={setIsTranslateLive}
+              />
+            </ErrorBoundary>
+          </div>
+
+          <div key={activeTab} className={activeTab === 'voice' || activeTab === 'translate' ? 'hidden' : 'w-full max-w-4xl mx-auto space-y-5 apple-fade-in'}>
 
         {/* Cancellable Shutdown Alert Banner */}
         {shutdownCountdown > 0 && (

@@ -150,12 +150,20 @@ export function GetGameSaves(arg1) {
   return window['go']['main']['App']['GetGameSaves'](arg1);
 }
 
+export function GetLiveTranslateStatus() {
+  return window['go']['main']['App']['GetLiveTranslateStatus']();
+}
+
 export function GetLogs() {
   return window['go']['main']['App']['GetLogs']();
 }
 
 export function GetMatchAnalysis() {
   return window['go']['main']['App']['GetMatchAnalysis']();
+}
+
+export function GetMatchDetail(arg1) {
+  return window['go']['main']['App']['GetMatchDetail'](arg1);
 }
 
 export function GetPinnedScreenshotCount() {
@@ -226,6 +234,10 @@ export function HideWindow() {
   return window['go']['main']['App']['HideWindow']();
 }
 
+export function ImportLocalTranslateGGUF() {
+  return window['go']['main']['App']['ImportLocalTranslateGGUF']();
+}
+
 export function ImportLocalVoiceModels(arg1) {
   return window['go']['main']['App']['ImportLocalVoiceModels'](arg1);
 }
@@ -240,6 +252,18 @@ export function ImportVoiceRefClips() {
 
 export function InstallCS2GSIConfig(arg1, arg2) {
   return window['go']['main']['App']['InstallCS2GSIConfig'](arg1, arg2);
+}
+
+export function InstallLiveTranslateASR() {
+  return window['go']['main']['App']['InstallLiveTranslateASR']();
+}
+
+export function InstallLiveTranslateFullLocal(arg1) {
+  return window['go']['main']['App']['InstallLiveTranslateFullLocal'](arg1);
+}
+
+export function InstallLiveTranslateLocalLLM(arg1) {
+  return window['go']['main']['App']['InstallLiveTranslateLocalLLM'](arg1);
 }
 
 export function InstallVBCable() {
@@ -258,6 +282,10 @@ export function IsWindowMaximized() {
   return window['go']['main']['App']['IsWindowMaximized']();
 }
 
+export function ListLiveTranslateModels() {
+  return window['go']['main']['App']['ListLiveTranslateModels']();
+}
+
 export function ListRemoteArticles(arg1) {
   return window['go']['main']['App']['ListRemoteArticles'](arg1);
 }
@@ -274,6 +302,66 @@ export function MinimizeWindow() {
   return window['go']['main']['App']['MinimizeWindow']();
 }
 
+export function NovelClearCustomSources() {
+  return window['go']['main']['App']['NovelClearCustomSources']();
+}
+
+export function NovelDeleteSource(arg1) {
+  return window['go']['main']['App']['NovelDeleteSource'](arg1);
+}
+
+export function NovelGetChapterContent(arg1, arg2, arg3) {
+  return window['go']['main']['App']['NovelGetChapterContent'](arg1, arg2, arg3);
+}
+
+export function NovelGetToc(arg1, arg2) {
+  return window['go']['main']['App']['NovelGetToc'](arg1, arg2);
+}
+
+export function NovelImportLocalSourcesFile() {
+  return window['go']['main']['App']['NovelImportLocalSourcesFile']();
+}
+
+export function NovelImportLocalTXT() {
+  return window['go']['main']['App']['NovelImportLocalTXT']();
+}
+
+export function NovelImportSourcesJSON(arg1) {
+  return window['go']['main']['App']['NovelImportSourcesJSON'](arg1);
+}
+
+export function NovelImportSourcesURL(arg1) {
+  return window['go']['main']['App']['NovelImportSourcesURL'](arg1);
+}
+
+export function NovelListShelf() {
+  return window['go']['main']['App']['NovelListShelf']();
+}
+
+export function NovelListSources() {
+  return window['go']['main']['App']['NovelListSources']();
+}
+
+export function NovelRemoveShelfBook(arg1) {
+  return window['go']['main']['App']['NovelRemoveShelfBook'](arg1);
+}
+
+export function NovelSaveShelfBook(arg1) {
+  return window['go']['main']['App']['NovelSaveShelfBook'](arg1);
+}
+
+export function NovelSearch(arg1) {
+  return window['go']['main']['App']['NovelSearch'](arg1);
+}
+
+export function NovelTestSources() {
+  return window['go']['main']['App']['NovelTestSources']();
+}
+
+export function NovelToggleSource(arg1, arg2) {
+  return window['go']['main']['App']['NovelToggleSource'](arg1, arg2);
+}
+
 export function OpenBrowser(arg1) {
   return window['go']['main']['App']['OpenBrowser'](arg1);
 }
@@ -284,6 +372,10 @@ export function OpenDirectoryInExplorer(arg1) {
 
 export function OpenDouyinWindow() {
   return window['go']['main']['App']['OpenDouyinWindow']();
+}
+
+export function OpenLiveTranslateDir() {
+  return window['go']['main']['App']['OpenLiveTranslateDir']();
 }
 
 export function OpenOW2CNStatsWindow(arg1) {
@@ -304,6 +396,14 @@ export function PinScreenshotToScreen(arg1, arg2, arg3) {
 
 export function PlayVBCableTestTone() {
   return window['go']['main']['App']['PlayVBCableTestTone']();
+}
+
+export function PreviewAramHUDToast() {
+  return window['go']['main']['App']['PreviewAramHUDToast']();
+}
+
+export function PreviewLiveTranslateOverlay(arg1) {
+  return window['go']['main']['App']['PreviewLiveTranslateOverlay'](arg1);
 }
 
 export function QueryOW2CNPlayer(arg1, arg2, arg3) {
@@ -394,6 +494,10 @@ export function ShowWindow() {
   return window['go']['main']['App']['ShowWindow']();
 }
 
+export function StartLiveTranslate(arg1) {
+  return window['go']['main']['App']['StartLiveTranslate'](arg1);
+}
+
 export function StartMatchmaking() {
   return window['go']['main']['App']['StartMatchmaking']();
 }
@@ -408,6 +512,10 @@ export function StartVBCablePCMBridge() {
 
 export function StartVoicePlugin() {
   return window['go']['main']['App']['StartVoicePlugin']();
+}
+
+export function StopLiveTranslate() {
+  return window['go']['main']['App']['StopLiveTranslate']();
 }
 
 export function StopMatchmaking() {
@@ -454,8 +562,16 @@ export function TriggerTestRespawn() {
   return window['go']['main']['App']['TriggerTestRespawn']();
 }
 
+export function UninstallLiveTranslate() {
+  return window['go']['main']['App']['UninstallLiveTranslate']();
+}
+
 export function UninstallVoicePlugin() {
   return window['go']['main']['App']['UninstallVoicePlugin']();
+}
+
+export function UpdateLiveTranslateConfig(arg1) {
+  return window['go']['main']['App']['UpdateLiveTranslateConfig'](arg1);
 }
 
 export function UpdateScreenshotHotkey(arg1, arg2) {

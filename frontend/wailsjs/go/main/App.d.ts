@@ -7,12 +7,14 @@ import {games} from '../models';
 import {analysis} from '../models';
 import {config} from '../models';
 import {lcu} from '../models';
+import {livetranslate} from '../models';
 import {service} from '../models';
 import {articles} from '../models';
 import {screenshot} from '../models';
 import {sysmon} from '../models';
 import {vbcable} from '../models';
 import {main} from '../models';
+import {novel} from '../models';
 import {toolbox} from '../models';
 
 export function AcceptMatch():Promise<void>;
@@ -89,9 +91,13 @@ export function GetGameMods(arg1:number):Promise<Array<db.GameMod>>;
 
 export function GetGameSaves(arg1:number):Promise<Array<db.GameSaveSnapshot>>;
 
+export function GetLiveTranslateStatus():Promise<livetranslate.Status>;
+
 export function GetLogs():Promise<Array<service.LogEntry>>;
 
 export function GetMatchAnalysis():Promise<analysis.MatchAnalysisResult>;
+
+export function GetMatchDetail(arg1:number):Promise<analysis.MatchDetail>;
 
 export function GetPinnedScreenshotCount():Promise<number>;
 
@@ -127,6 +133,8 @@ export function GetVoicePluginStatus():Promise<voiceplugin.PluginStatus>;
 
 export function HideWindow():Promise<void>;
 
+export function ImportLocalTranslateGGUF():Promise<string>;
+
 export function ImportLocalVoiceModels(arg1:string):Promise<Array<voiceplugin.VoiceModelInfo>>;
 
 export function ImportSoundboardClips():Promise<Array<main.SoundboardClip>>;
@@ -134,6 +142,12 @@ export function ImportSoundboardClips():Promise<Array<main.SoundboardClip>>;
 export function ImportVoiceRefClips():Promise<Array<voiceplugin.RefVoiceClip>>;
 
 export function InstallCS2GSIConfig(arg1:string,arg2:number):Promise<string>;
+
+export function InstallLiveTranslateASR():Promise<void>;
+
+export function InstallLiveTranslateFullLocal(arg1:string):Promise<void>;
+
+export function InstallLiveTranslateLocalLLM(arg1:string):Promise<void>;
 
 export function InstallVBCable():Promise<void>;
 
@@ -143,6 +157,8 @@ export function InviteFriendToLobby(arg1:number):Promise<void>;
 
 export function IsWindowMaximized():Promise<boolean>;
 
+export function ListLiveTranslateModels():Promise<Array<livetranslate.LocalModelInfo>>;
+
 export function ListRemoteArticles(arg1:boolean):Promise<Array<articles.ArticleMeta>>;
 
 export function ListSoundboardClips():Promise<Array<main.SoundboardClip>>;
@@ -151,11 +167,43 @@ export function ListVoiceModels(arg1:string):Promise<Array<voiceplugin.VoiceMode
 
 export function MinimizeWindow():Promise<void>;
 
+export function NovelClearCustomSources():Promise<void>;
+
+export function NovelDeleteSource(arg1:string):Promise<void>;
+
+export function NovelGetChapterContent(arg1:string,arg2:string,arg3:string):Promise<novel.ChapterContent>;
+
+export function NovelGetToc(arg1:string,arg2:string):Promise<Array<novel.ChapterItem>>;
+
+export function NovelImportLocalSourcesFile():Promise<number>;
+
+export function NovelImportLocalTXT():Promise<novel.ShelfBook>;
+
+export function NovelImportSourcesJSON(arg1:string):Promise<number>;
+
+export function NovelImportSourcesURL(arg1:string):Promise<number>;
+
+export function NovelListShelf():Promise<Array<novel.ShelfBook>>;
+
+export function NovelListSources():Promise<Array<novel.BookSource>>;
+
+export function NovelRemoveShelfBook(arg1:string):Promise<void>;
+
+export function NovelSaveShelfBook(arg1:novel.ShelfBook):Promise<void>;
+
+export function NovelSearch(arg1:string):Promise<Array<novel.AggregatedBook>>;
+
+export function NovelTestSources():Promise<Array<novel.SourceTestResult>>;
+
+export function NovelToggleSource(arg1:string,arg2:boolean):Promise<void>;
+
 export function OpenBrowser(arg1:string):Promise<void>;
 
 export function OpenDirectoryInExplorer(arg1:string):Promise<void>;
 
 export function OpenDouyinWindow():Promise<void>;
+
+export function OpenLiveTranslateDir():Promise<void>;
 
 export function OpenOW2CNStatsWindow(arg1:string):Promise<void>;
 
@@ -166,6 +214,10 @@ export function OpenWebVideoWindow(arg1:string):Promise<void>;
 export function PinScreenshotToScreen(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function PlayVBCableTestTone():Promise<void>;
+
+export function PreviewAramHUDToast():Promise<void>;
+
+export function PreviewLiveTranslateOverlay(arg1:config.LiveTranslateConfig):Promise<void>;
 
 export function QueryOW2CNPlayer(arg1:string,arg2:string,arg3:string):Promise<games.OW2PlayerSummary>;
 
@@ -211,6 +263,8 @@ export function SetMiniMode(arg1:boolean):Promise<void>;
 
 export function ShowWindow():Promise<void>;
 
+export function StartLiveTranslate(arg1:config.LiveTranslateConfig):Promise<void>;
+
 export function StartMatchmaking():Promise<void>;
 
 export function StartScreenshotCapture():Promise<screenshot.CaptureResult>;
@@ -218,6 +272,8 @@ export function StartScreenshotCapture():Promise<screenshot.CaptureResult>;
 export function StartVBCablePCMBridge():Promise<string>;
 
 export function StartVoicePlugin():Promise<void>;
+
+export function StopLiveTranslate():Promise<void>;
 
 export function StopMatchmaking():Promise<void>;
 
@@ -241,7 +297,11 @@ export function TriggerTestGameEvent(arg1:string):Promise<void>;
 
 export function TriggerTestRespawn():Promise<void>;
 
+export function UninstallLiveTranslate():Promise<void>;
+
 export function UninstallVoicePlugin():Promise<void>;
+
+export function UpdateLiveTranslateConfig(arg1:config.LiveTranslateConfig):Promise<void>;
 
 export function UpdateScreenshotHotkey(arg1:boolean,arg2:string):Promise<screenshot.HotkeyStatus>;
 

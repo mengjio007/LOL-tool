@@ -22,6 +22,7 @@ import (
 	"lol/internal/hudtoast"
 	"lol/internal/lcu"
 	"lol/internal/livegame"
+	"lol/internal/livetranslate"
 	"lol/internal/screenshot"
 	"lol/internal/novel"
 	"lol/internal/service"
@@ -42,6 +43,7 @@ type App struct {
 	cs2GSI            *games.CS2GSIServer
 	screenshotHotkey  *screenshot.HotkeyManager
 	voicePlugin       *voiceplugin.Manager
+	liveTranslate     *livetranslate.Manager
 	novelMgr          *novel.Manager
 	screenshotMu      sync.Mutex
 	screenshotActive  bool
@@ -96,6 +98,7 @@ func (a *App) startup(ctx context.Context) {
 			wailsRuntime.EventsEmit(a.ctx, "voiceplugin:progress", p)
 		}
 	})
+	_ = a.ensureLiveTranslate()
 }
 
 // shutdown is called when the app stops
@@ -105,6 +108,9 @@ func (a *App) shutdown(ctx context.Context) {
 	a.stopGamesHub()
 	if a.voicePlugin != nil {
 		a.voicePlugin.Stop()
+	}
+	if a.liveTranslate != nil {
+		a.liveTranslate.Stop()
 	}
 	if store := db.GetStore(); store != nil {
 		_ = store.Close()
