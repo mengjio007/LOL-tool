@@ -116,3 +116,39 @@ func TestWASAPILoopbackSmoke(t *testing.T) {
 	}
 	t.Logf("WASAPI loopback smoke maxLvl=%d%%", maxLvl)
 }
+
+func TestTranslatorSlidingHistoryAndSakuraPayload(t *testing.T) {
+	tr := NewTranslator()
+	for i := 1; i <= 6; i++ {
+		tr.pushHistory("src"+string(rune('0'+i)), "dst"+string(rune('0'+i)))
+	}
+	hist := tr.getHistorySnapshot()
+	if len(hist) != 4 {
+		t.Fatalf("expected sliding window length 4, got %d", len(hist))
+	}
+	if hist[0].src != "src3" || hist[3].src != "src6" {
+		t.Fatalf("unexpected sliding window contents: %+v", hist)
+	}
+
+	payload := buildLocalLlamaPayload("ありがとう", Config{LocalLLMModel: "sakura7b", TargetLang: "zh"}, hist)
+	if payload["temperature"] != 0.1 {
+		t.Errorf("expected Sakura temperature 0.1, got %v", payload["temperature"])
+	}
+	if payload["top_p"] != 0.3 {
+		t.Errorf("expected Sakura top_p 0.3, got %v", payload["top_p"])
+	}
+	if payload["frequency_penalty"] != 0.0 {
+		t.Errorf("expected Sakura frequency_penalty 0.0, got %v", payload["frequency_penalty"])
+	}
+	if payload["max_tokens"] != 128 {
+		t.Errorf("expected Sakura max_tokens 128, got %v", payload["max_tokens"])
+	}
+	msgs, ok := payload["messages"].([]map[string]string)
+	if !ok || len(msgs) != 1+4*2+1 {
+		t.Fatalf("unexpected messages count: %d", len(msgs))
+	}
+	const wantSys = "你是一个轻小说翻译模型，可以流畅通顺地以日本轻小说的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，不擅自添加原文中没有的代词。"
+	if msgs[0]["content"] != wantSys {
+		t.Errorf("unexpected Sakura system prompt: %q", msgs[0]["content"])
+	}
+}

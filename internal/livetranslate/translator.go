@@ -71,10 +71,11 @@ func (t *Translator) pushHistory(src, dst string) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	// Reset in clean batches of 6 instead of evicting index 0 on every turn,
-	// so llama.cpp KV-cache hits 100% of the prefix on 5 out of 6 utterances.
-	if len(t.history) >= 6 {
-		t.history = nil
+	// Keep a rolling sliding window of the last 4 pairs so pronouns and tone
+	// never abruptly drop back to zero context mid-conversation.
+	const maxHistoryPairs = 4
+	if len(t.history) >= maxHistoryPairs {
+		t.history = append([]historyPair(nil), t.history[len(t.history)-(maxHistoryPairs-1):]...)
 	}
 	t.history = append(t.history, historyPair{src: src, dst: dst})
 }
@@ -152,39 +153,53 @@ func (t *Translator) TranslateText(text string, cfg Config) (string, error) {
 	return cleaned, nil
 }
 
-func (t *Translator) callLocalLlama(text string, cfg Config, hist []historyPair) (string, error) {
+func buildLocalLlamaPayload(text string, cfg Config, hist []historyPair) map[string]any {
 	isSakura := strings.Contains(strings.ToLower(cfg.LocalLLMModel), "sakura")
 	var msgs []map[string]string
 	if isSakura {
-		sysPrompt := "日译中口语字幕，自然精简，只输出译文，忽略喘息。"
+		// Match SakuraLLM v1.0 official fine-tuning system prompt and user prefix.
+		sysPrompt := "你是一个轻小说翻译模型，可以流畅通顺地以日本轻小说的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，不擅自添加原文中没有的代词。"
 		msgs = append(msgs, map[string]string{"role": "system", "content": sysPrompt})
 		for _, h := range hist {
 			msgs = append(msgs, map[string]string{"role": "user", "content": "将下面的日文文本翻译成中文：" + h.src})
 			msgs = append(msgs, map[string]string{"role": "assistant", "content": h.dst})
 		}
 		msgs = append(msgs, map[string]string{"role": "user", "content": "将下面的日文文本翻译成中文：" + text})
-	} else {
-		target := langName(cfg.TargetLang)
-		if cfg.TargetLang == "en" {
-			target = "English"
+		return map[string]any{
+			"messages":          msgs,
+			"cache_prompt":      true,
+			"temperature":       0.1,
+			"top_p":             0.3,
+			"max_tokens":        128,
+			"frequency_penalty": 0.0,
+			"stream":            false,
 		}
-		sysPrompt := fmt.Sprintf("实时视频字幕，口语精简译成%s，只输出译文，忽略喘息杂音。", target)
-		msgs = append(msgs, map[string]string{"role": "system", "content": sysPrompt})
-		for _, h := range hist {
-			msgs = append(msgs, map[string]string{"role": "user", "content": h.src})
-			msgs = append(msgs, map[string]string{"role": "assistant", "content": h.dst})
-		}
-		msgs = append(msgs, map[string]string{"role": "user", "content": text})
 	}
 
-	payload := map[string]any{
+	target := langName(cfg.TargetLang)
+	if cfg.TargetLang == "en" {
+		target = "English"
+	}
+	sysPrompt := fmt.Sprintf("实时视频字幕，口语精简译成%s，只输出译文，忽略喘息杂音。", target)
+	msgs = append(msgs, map[string]string{"role": "system", "content": sysPrompt})
+	for _, h := range hist {
+		msgs = append(msgs, map[string]string{"role": "user", "content": h.src})
+		msgs = append(msgs, map[string]string{"role": "assistant", "content": h.dst})
+	}
+	msgs = append(msgs, map[string]string{"role": "user", "content": text})
+	return map[string]any{
 		"messages":          msgs,
 		"cache_prompt":      true,
 		"temperature":       0.15,
-		"max_tokens":        56,
-		"frequency_penalty": 0.12,
+		"top_p":             0.7,
+		"max_tokens":        128,
+		"frequency_penalty": 0.05,
 		"stream":            false,
 	}
+}
+
+func (t *Translator) callLocalLlama(text string, cfg Config, hist []historyPair) (string, error) {
+	payload := buildLocalLlamaPayload(text, cfg, hist)
 	return t.postChatCompletions(localLLMEndpoint+"/v1/chat/completions", "", payload)
 }
 

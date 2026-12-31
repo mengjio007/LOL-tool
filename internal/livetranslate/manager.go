@@ -684,7 +684,7 @@ func (m *Manager) startLlamaServer(ggufPath string) error {
 		"-t", strconv.Itoa(threads),
 		"-tb", strconv.Itoa(batchThreads),
 		"--cache-reuse", "16",
-		"-c", "1024",
+		"-c", "2048",
 		"-np", "1",
 	}
 	// Offload all layers to GPU automatically when CUDA backend DLL is present.
