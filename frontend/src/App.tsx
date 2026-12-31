@@ -235,7 +235,7 @@ export default function App() {
   const [analysis, setAnalysis] = useState<MatchAnalysisResult | null>(null);
   const [reportText, setReportText] = useState('');
   const [reportMode, setReportMode] = useState<'teammates' | 'summary' | 'streaks'>('teammates');
-  const [appVersion, setAppVersion] = useState('v2.3.1');
+  const [appVersion, setAppVersion] = useState('v2.3.2');
   const [playerNotes, setPlayerNotes] = useState<PlayerNote[]>([]);
   const [editingNote, setEditingNote] = useState<{ puuid: string; summonerName: string; tag: string; note: string } | null>(null);
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null);
@@ -3545,7 +3545,7 @@ export default function App() {
                       <span className="text-xs text-slate-300">
                         {lang === 'en' ? 'Latest Bedtime' : '最晚睡觉时间'}
                       </span>
-                      <div className="flex items-center gap-1 apple-segmented text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1 apple-segmented text-[11px]">
                         {[
                           { h: 22, m: 30, label: '22:30' },
                           { h: 23, m: 0, label: '23:00' },
@@ -3553,6 +3553,9 @@ export default function App() {
                           { h: 0, m: 0, label: '00:00' },
                           { h: 0, m: 30, label: '00:30' },
                           { h: 1, m: 0, label: '01:00' },
+                          { h: 2, m: 0, label: '02:00' },
+                          { h: 3, m: 0, label: '03:00' },
+                          { h: 4, m: 0, label: '04:00' },
                         ].map((opt) => {
                           const active =
                             (config.wellness?.bedtimeHour ?? 0) === opt.h &&

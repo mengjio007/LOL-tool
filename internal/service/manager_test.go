@@ -42,4 +42,17 @@ func TestIsPastBedtime(t *testing.T) {
 	if !IsPastBedtime(afterMidnight, 23, 0) {
 		t.Fatalf("23:00 bedtime should trigger at 01:00")
 	}
+
+	// Bedtime 04:00 should NOT trigger at 02:30 or 15:00, SHOULD trigger at 04:15
+	earlyMorning := time.Date(2027, 1, 1, 2, 30, 0, 0, time.Local)
+	atFourFifteen := time.Date(2027, 1, 1, 4, 15, 0, 0, time.Local)
+	if IsPastBedtime(earlyMorning, 4, 0) {
+		t.Fatalf("04:00 bedtime should not trigger at 02:30")
+	}
+	if IsPastBedtime(afternoon, 4, 0) {
+		t.Fatalf("04:00 bedtime should not trigger at 15:00")
+	}
+	if !IsPastBedtime(atFourFifteen, 4, 0) {
+		t.Fatalf("04:00 bedtime should trigger at 04:15")
+	}
 }
