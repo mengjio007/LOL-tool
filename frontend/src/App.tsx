@@ -253,6 +253,8 @@ export default function App() {
   });
   const [aramSearch, setAramSearch] = useState('');
   const [dragAramIdx, setDragAramIdx] = useState<number | null>(null);
+  const [aramAddTarget, setAramAddTarget] = useState<string>('tier:0');
+  const [newAramTierName, setNewAramTierName] = useState('');
   const [dragOverAramIdx, setDragOverAramIdx] = useState<number | null>(null);
   const [isExportingCard, setIsExportingCard] = useState(false);
   const [sysHealth, setSysHealth] = useState<SystemHealth | null>(null);
@@ -2124,112 +2126,295 @@ export default function App() {
                   </div>
                 </div>
 
-                {config.aramBench?.enabled && (
+                {config.aramBench?.enabled && (() => {
+                  const ab = config.aramBench || defaultAramBenchConfig;
+                  const pMode = ab.priorityMode || 'hybrid';
+                  const tiers = ab.priorityTiers && ab.priorityTiers.length > 0
+                    ? ab.priorityTiers
+                    : [
+                        { name: 'A', championIds: [] },
+                        { name: 'B', championIds: [] },
+                        { name: 'C', championIds: [] },
+                      ];
+                  const favs = ab.favoriteChampions || [];
+                  const showTiers = pMode === 'tiers' || pMode === 'hybrid';
+                  const showOrdered = pMode === 'ordered' || pMode === 'hybrid';
+                  const effectiveTarget =
+                    pMode === 'ordered'
+                      ? 'ordered'
+                      : pMode === 'tiers' && !aramAddTarget.startsWith('tier:')
+                        ? 'tier:0'
+                        : aramAddTarget;
+                  const usedIds = new Set<number>([
+                    ...(showTiers ? tiers.flatMap((t) => t.championIds || []) : []),
+                    ...(showOrdered ? favs : []),
+                  ]);
+
+                  const saveBench = (patch: Partial<typeof ab>) => {
+                    updateConfig({
+                      aramBench: {
+                        ...defaultAramBenchConfig,
+                        ...ab,
+                        ...patch,
+                      },
+                    });
+                  };
+
+                  return (
                   <div className="apple-group-row space-y-2.5">
-                    {(config.aramBench.favoriteChampions || []).length > 0 && (
+                    {/* Priority mode selector */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {lang === 'en' ? 'Priority Mode:' : '抢人优先级模式：'}
+                      </span>
+                      <div className="flex items-center gap-1 p-0.5 rounded-lg surface-inset">
+                        {[
+                          { key: 'hybrid' as const, label: lang === 'en' ? 'Hybrid (Tiers + Order)' : '结合模式' },
+                          { key: 'tiers' as const, label: lang === 'en' ? 'Tiers (Random in Tier)' : '分层随机' },
+                          { key: 'ordered' as const, label: lang === 'en' ? 'Drag Order Only' : '拖拽排序' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => saveBench({ priorityMode: opt.key, priorityTiers: tiers })}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                              pMode === opt.key
+                                ? 'bg-[var(--theme-primary)] text-white shadow-sm'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Priority tiers (A / B / C + customizable) */}
+                    {showTiers && (
                       <div className="space-y-1.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          {config.aramBench.favoriteChampions.map((cid, idx) => {
-                            const found = championOptions.find((c) => c.id === cid);
-                            const isDragging = dragAramIdx === idx;
-                            const isDropTarget = dragOverAramIdx === idx && dragAramIdx !== null && dragAramIdx !== idx;
-                            return (
-                              <div
-                                key={cid}
-                                draggable
-                                onDragStart={(e) => {
-                                  setDragAramIdx(idx);
-                                  e.dataTransfer.effectAllowed = 'move';
-                                  e.dataTransfer.setData('text/plain', String(idx));
-                                }}
-                                onDragOver={(e) => {
-                                  e.preventDefault();
-                                  e.dataTransfer.dropEffect = 'move';
-                                  if (dragOverAramIdx !== idx) setDragOverAramIdx(idx);
-                                }}
-                                onDragLeave={() => {
-                                  if (dragOverAramIdx === idx) setDragOverAramIdx(null);
-                                }}
-                                onDrop={(e) => {
-                                  e.preventDefault();
-                                  if (dragAramIdx !== null && dragAramIdx !== idx) {
-                                    const next = [...(config.aramBench?.favoriteChampions || [])];
-                                    const [moved] = next.splice(dragAramIdx, 1);
-                                    next.splice(idx, 0, moved);
-                                    updateConfig({
-                                      aramBench: {
-                                        ...(config.aramBench || defaultAramBenchConfig),
-                                        favoriteChampions: next,
-                                      },
-                                    });
-                                  }
-                                  setDragAramIdx(null);
-                                  setDragOverAramIdx(null);
-                                }}
-                                onDragEnd={() => {
-                                  setDragAramIdx(null);
-                                  setDragOverAramIdx(null);
-                                }}
-                                className={`px-2 py-1 rounded-lg bg-[var(--theme-primary)]/18 border text-[11px] font-medium text-white flex items-center gap-1 cursor-grab active:cursor-grabbing select-none transition-all ${
-                                  isDragging
-                                    ? 'opacity-45 scale-95 border-[var(--theme-primary)]'
-                                    : isDropTarget
-                                    ? 'border-amber-400 ring-2 ring-amber-400/50 scale-[1.03]'
-                                    : 'border-[var(--theme-primary)]/40 hover:border-[var(--theme-primary)]/70'
-                                }`}
-                                title={lang === 'en' ? 'Drag to reorder priority' : '按住拖动可调整优先级顺序'}
-                              >
-                                <GripVertical className="w-3 h-3 opacity-50 shrink-0" />
-                                <span className={`text-[10px] font-mono ${idx === 0 ? 'text-amber-300 font-bold' : 'opacity-75'}`}>
-                                  #{idx + 1}
-                                </span>
-                                <span>{found ? found.name : `#${cid}`}</span>
-                                {idx > 0 && (
+                        {tiers.map((tier, tIdx) => {
+                          const isTarget = effectiveTarget === `tier:${tIdx}`;
+                          return (
+                            <div
+                              key={`${tier.name}-${tIdx}`}
+                              onClick={() => setAramAddTarget(`tier:${tIdx}`)}
+                              className={`p-2 rounded-lg border transition-all cursor-pointer space-y-1.5 ${
+                                isTarget
+                                  ? 'bg-[var(--theme-primary)]/10 border-[var(--theme-primary)]/60'
+                                  : 'bg-white/[0.02] border-white/[0.07] hover:border-white/15'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px] font-bold">
+                                    {tier.name} 级
+                                  </span>
+                                  <span className="text-[10px] text-slate-400">
+                                    {isTarget
+                                      ? lang === 'en' ? 'Adding here' : '当前添加目标'
+                                      : lang === 'en' ? 'Click to add here' : '点击选为添加目标'}
+                                  </span>
+                                </div>
+                                {tiers.length > 1 && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      const next = [...(config.aramBench?.favoriteChampions || [])];
-                                      const [moved] = next.splice(idx, 1);
-                                      next.unshift(moved);
-                                      updateConfig({
-                                        aramBench: {
-                                          ...(config.aramBench || defaultAramBenchConfig),
-                                          favoriteChampions: next,
-                                        },
-                                      });
+                                      const next = tiers.filter((_, idx) => idx !== tIdx);
+                                      saveBench({ priorityTiers: next });
+                                      if (aramAddTarget === `tier:${tIdx}`) setAramAddTarget('tier:0');
                                     }}
-                                    title={lang === 'en' ? 'Move to #1 (Highest Priority)' : '一键置顶到 #1 最高优先级'}
-                                    className="p-0.5 rounded hover:bg-amber-400/20 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
+                                    title={lang === 'en' ? 'Delete tier' : '删除此层级'}
+                                    className="p-0.5 rounded hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 cursor-pointer"
                                   >
-                                    <ArrowUpToLine className="w-3 h-3" />
+                                    <X className="w-3 h-3" />
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    updateConfig({
-                                      aramBench: {
-                                        ...(config.aramBench || defaultAramBenchConfig),
-                                        favoriteChampions: (config.aramBench?.favoriteChampions || []).filter((id) => id !== cid),
-                                      },
-                                    });
-                                  }}
-                                  title={lang === 'en' ? 'Remove' : '移除'}
-                                  className="p-0.5 rounded hover:bg-rose-500/25 text-slate-300 hover:text-rose-300 transition-colors cursor-pointer"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
                               </div>
-                            );
-                          })}
+                              <div className="flex flex-wrap gap-1">
+                                {(tier.championIds || []).length === 0 ? (
+                                  <span className="text-[10px] text-slate-500">
+                                    {lang === 'en' ? 'Empty — select a hero below to add' : '暂无英雄，点击下方英雄加入此层级'}
+                                  </span>
+                                ) : (
+                                  tier.championIds.map((cid) => {
+                                    const found = championOptions.find((c) => c.id === cid);
+                                    return (
+                                      <span
+                                        key={cid}
+                                        className="px-2 py-0.5 rounded-md bg-white/[0.08] border border-white/10 text-[11px] text-white flex items-center gap-1"
+                                      >
+                                        <span>{found ? found.name : `#${cid}`}</span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const next = tiers.map((tr, idx) =>
+                                              idx === tIdx
+                                                ? { ...tr, championIds: (tr.championIds || []).filter((id) => id !== cid) }
+                                                : tr
+                                            );
+                                            saveBench({ priorityTiers: next });
+                                          }}
+                                          className="text-slate-400 hover:text-rose-300 cursor-pointer"
+                                        >
+                                          <X className="w-2.5 h-2.5" />
+                                        </button>
+                                      </span>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={newAramTierName}
+                            onChange={(e) => setNewAramTierName(e.target.value)}
+                            placeholder={lang === 'en' ? 'New tier name (e.g. D)' : '自定义层级名（如 D / S）'}
+                            className="flex-1 px-2.5 py-1 rounded-lg surface-inset text-[11px] text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const name = newAramTierName.trim() || String.fromCharCode(65 + tiers.length);
+                              const next = [...tiers, { name, championIds: [] }];
+                              saveBench({ priorityTiers: next });
+                              setAramAddTarget(`tier:${next.length - 1}`);
+                              setNewAramTierName('');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-slate-200 cursor-pointer"
+                          >
+                            + {lang === 'en' ? 'Add Tier' : '添加层级'}
+                          </button>
                         </div>
                         <div className="text-[10px] text-slate-500">
                           {lang === 'en'
-                            ? 'Tip: Drag chips to reorder priority, or click ↑ to move any hero straight to #1.'
-                            : '提示：按住英雄胶囊可左右拖动排序，点 ↑ 按钮可直接一键置顶到 #1。'}
+                            ? 'Same-tier heroes share equal priority and are picked randomly when multiple appear.'
+                            : '同层级内英雄等优先级，备选池同时出现多个时随机秒抢；已拿到同级英雄不会互换。'}
                         </div>
+                      </div>
+                    )}
+
+                    {/* Ordered drag-and-drop fallback list */}
+                    {showOrdered && (
+                      <div
+                        onClick={() => setAramAddTarget('ordered')}
+                        className={`p-2 rounded-lg border transition-all space-y-1.5 ${
+                          effectiveTarget === 'ordered'
+                            ? 'bg-[var(--theme-primary)]/10 border-[var(--theme-primary)]/60'
+                            : 'bg-white/[0.02] border-white/[0.07]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-300 font-medium">
+                            {pMode === 'hybrid'
+                              ? lang === 'en'
+                                ? 'Fallback Drag Order (after tiers)'
+                                : '层级之后的拖拽排序池'
+                              : lang === 'en'
+                                ? 'Drag Order Priority List'
+                                : '拖拽排序优先级列表'}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {effectiveTarget === 'ordered'
+                              ? lang === 'en' ? 'Adding here' : '当前添加目标'
+                              : lang === 'en' ? 'Click to add here' : '点击选为添加目标'}
+                          </span>
+                        </div>
+                        {favs.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap gap-1.5">
+                              {favs.map((cid, idx) => {
+                                const found = championOptions.find((c) => c.id === cid);
+                                const isDragging = dragAramIdx === idx;
+                                const isDropTarget = dragOverAramIdx === idx && dragAramIdx !== null && dragAramIdx !== idx;
+                                return (
+                                  <div
+                                    key={cid}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      setDragAramIdx(idx);
+                                      e.dataTransfer.effectAllowed = 'move';
+                                      e.dataTransfer.setData('text/plain', String(idx));
+                                    }}
+                                    onDragOver={(e) => {
+                                      e.preventDefault();
+                                      e.dataTransfer.dropEffect = 'move';
+                                      if (dragOverAramIdx !== idx) setDragOverAramIdx(idx);
+                                    }}
+                                    onDragLeave={() => {
+                                      if (dragOverAramIdx === idx) setDragOverAramIdx(null);
+                                    }}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      if (dragAramIdx !== null && dragAramIdx !== idx) {
+                                        const next = [...favs];
+                                        const [moved] = next.splice(dragAramIdx, 1);
+                                        next.splice(idx, 0, moved);
+                                        saveBench({ favoriteChampions: next });
+                                      }
+                                      setDragAramIdx(null);
+                                      setDragOverAramIdx(null);
+                                    }}
+                                    onDragEnd={() => {
+                                      setDragAramIdx(null);
+                                      setDragOverAramIdx(null);
+                                    }}
+                                    className={`px-2 py-1 rounded-lg bg-[var(--theme-primary)]/18 border text-[11px] font-medium text-white flex items-center gap-1 cursor-grab active:cursor-grabbing select-none transition-all ${
+                                      isDragging
+                                        ? 'opacity-45 scale-95 border-[var(--theme-primary)]'
+                                        : isDropTarget
+                                        ? 'border-amber-400 ring-2 ring-amber-400/50 scale-[1.03]'
+                                        : 'border-[var(--theme-primary)]/40 hover:border-[var(--theme-primary)]/70'
+                                    }`}
+                                    title={lang === 'en' ? 'Drag to reorder priority' : '按住拖动可调整优先级顺序'}
+                                  >
+                                    <GripVertical className="w-3 h-3 opacity-50 shrink-0" />
+                                    <span className={`text-[10px] font-mono ${idx === 0 ? 'text-amber-300 font-bold' : 'opacity-75'}`}>
+                                      #{idx + 1}
+                                    </span>
+                                    <span>{found ? found.name : `#${cid}`}</span>
+                                    {idx > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const next = [...favs];
+                                          const [moved] = next.splice(idx, 1);
+                                          next.unshift(moved);
+                                          saveBench({ favoriteChampions: next });
+                                        }}
+                                        title={lang === 'en' ? 'Move to #1 (Highest Priority)' : '一键置顶到 #1 最高优先级'}
+                                        className="p-0.5 rounded hover:bg-amber-400/20 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
+                                      >
+                                        <ArrowUpToLine className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        saveBench({ favoriteChampions: favs.filter((id) => id !== cid) });
+                                      }}
+                                      title={lang === 'en' ? 'Remove' : '移除'}
+                                      className="p-0.5 rounded hover:bg-rose-500/25 text-slate-300 hover:text-rose-300 transition-colors cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {lang === 'en'
+                                ? 'Tip: Drag chips to reorder priority, or click ↑ to move any hero straight to #1.'
+                                : '提示：按住英雄胶囊可左右拖动排序，点 ↑ 按钮可直接一键置顶到 #1。'}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -2237,14 +2422,13 @@ export default function App() {
                       type="text"
                       value={aramSearch}
                       onChange={(e) => setAramSearch(e.target.value)}
-                      placeholder={lang === 'en' ? 'Search champion name to add...' : '搜索英雄名称添加至本命池（如 泽拉斯 / Ezreal / 烬）...'}
+                      placeholder={lang === 'en' ? 'Search champion name to add...' : '搜索英雄名称添加到当前选中分组（如 泽拉斯 / Ezreal / 烬）...'}
                       className="w-full px-3 py-1.5 rounded-lg surface-inset text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[var(--theme-border-highlight)]"
                     />
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
                       {championOptions
                         .filter((c) => {
-                          const favs = config.aramBench?.favoriteChampions || [];
-                          if (favs.includes(c.id)) return false;
+                          if (usedIds.has(c.id)) return false;
                           if (!aramSearch.trim()) return true;
                           return c.name.toLowerCase().includes(aramSearch.trim().toLowerCase());
                         })
@@ -2252,14 +2436,19 @@ export default function App() {
                         .map((c) => (
                           <button
                             key={c.id}
-                            onClick={() =>
-                              updateConfig({
-                                aramBench: {
-                                  ...(config.aramBench || defaultAramBenchConfig),
-                                  favoriteChampions: [...(config.aramBench?.favoriteChampions || []), c.id],
-                                },
-                              })
-                            }
+                            onClick={() => {
+                              if (effectiveTarget.startsWith('tier:')) {
+                                const tIdx = Number(effectiveTarget.slice(5));
+                                const next = tiers.map((tr, idx) =>
+                                  idx === tIdx
+                                    ? { ...tr, championIds: [...(tr.championIds || []), c.id] }
+                                    : tr
+                                );
+                                saveBench({ priorityTiers: next });
+                              } else {
+                                saveBench({ favoriteChampions: [...favs, c.id] });
+                              }
+                            }}
                             className="px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-[var(--theme-border)] text-[11px] text-slate-300 hover:text-white transition-colors cursor-pointer"
                           >
                             + {c.name}
@@ -2267,7 +2456,8 @@ export default function App() {
                         ))}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
             </section>
 

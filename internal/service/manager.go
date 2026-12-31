@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"strings"
@@ -410,9 +411,9 @@ func (m *Manager) listenWebSocket(port int, token string, client *lcu.Client) er
 		// Real-time ARAM Bench Instant Listener (zero-delay reaction to bench updates!)
 		if evt.Uri == "/lol-champ-select/v1/session" && len(evt.Data) > 0 {
 			cfg := config.Get()
-			if cfg.AramBench.Enabled && len(cfg.AramBench.FavoriteChampions) > 0 {
+			if cfg.AramBench.Enabled && hasAramBenchTargets(cfg.AramBench) {
 				if session, err := lcu.ParseChampSelectBenchSession(evt.Data); err == nil && session != nil && (session.BenchEnabled || len(session.BenchChampionIDs) > 0) {
-					targetID := pickBenchSwapTarget(cfg.AramBench.FavoriteChampions, session.BenchChampionIDs, session.LocalChampionID)
+					targetID := pickBenchSwapTargetFromConfig(cfg.AramBench, session.BenchChampionIDs, session.LocalChampionID)
 					if targetID > 0 && cfg.AramBench.AutoSwap {
 						go func(tid int) {
 							if err := client.BenchSwap(tid); err == nil {
@@ -1103,6 +1104,106 @@ func pickBenchSwapTarget(favorites []int, benchIDs []int, currentChampID int) in
 	return 0
 }
 
+func countAramBenchTargets(cfg config.AramBenchConfig) int {
+	mode := cfg.PriorityMode
+	if mode == "" {
+		mode = "hybrid"
+	}
+	seen := make(map[int]bool)
+	if mode == "tiers" || mode == "hybrid" {
+		for _, tier := range cfg.PriorityTiers {
+			for _, id := range tier.ChampionIDs {
+				seen[id] = true
+			}
+		}
+	}
+	if mode == "ordered" || mode == "hybrid" {
+		for _, id := range cfg.FavoriteChampions {
+			seen[id] = true
+		}
+	}
+	return len(seen)
+}
+
+func hasAramBenchTargets(cfg config.AramBenchConfig) bool {
+	return countAramBenchTargets(cfg) > 0
+}
+
+func pickBenchSwapTargetFromConfig(cfg config.AramBenchConfig, benchIDs []int, currentChampID int) int {
+	if len(benchIDs) == 0 {
+		return 0
+	}
+	mode := cfg.PriorityMode
+	if mode == "" {
+		mode = "hybrid"
+	}
+	if mode == "ordered" {
+		return pickBenchSwapTarget(cfg.FavoriteChampions, benchIDs, currentChampID)
+	}
+
+	onBench := make(map[int]bool, len(benchIDs))
+	for _, id := range benchIDs {
+		onBench[id] = true
+	}
+
+	var groups [][]int
+	assigned := make(map[int]bool)
+	for _, tier := range cfg.PriorityTiers {
+		var grp []int
+		for _, id := range tier.ChampionIDs {
+			if id <= 0 || assigned[id] {
+				continue
+			}
+			assigned[id] = true
+			grp = append(grp, id)
+		}
+		if len(grp) > 0 {
+			groups = append(groups, grp)
+		}
+	}
+	if mode == "hybrid" {
+		for _, id := range cfg.FavoriteChampions {
+			if id <= 0 || assigned[id] {
+				continue
+			}
+			assigned[id] = true
+			groups = append(groups, []int{id})
+		}
+	}
+	if len(groups) == 0 {
+		return 0
+	}
+
+	currentGroupIdx := len(groups)
+	for gIdx, grp := range groups {
+		for _, id := range grp {
+			if id == currentChampID {
+				currentGroupIdx = gIdx
+				break
+			}
+		}
+		if currentGroupIdx != len(groups) {
+			break
+		}
+	}
+
+	for gIdx := 0; gIdx < currentGroupIdx; gIdx++ {
+		var candidates []int
+		for _, id := range groups[gIdx] {
+			if onBench[id] {
+				candidates = append(candidates, id)
+			}
+		}
+		if len(candidates) == 1 {
+			return candidates[0]
+		}
+		if len(candidates) > 1 {
+			return candidates[rand.Intn(len(candidates))]
+		}
+	}
+	return 0
+}
+
 func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -1112,8 +1213,8 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 	if client == nil {
 		return
 	}
-	if cfg := config.Get(); cfg.AramBench.Enabled && len(cfg.AramBench.FavoriteChampions) > 0 {
-		m.AddLog("info", "[大乱斗秒抢] 备选池实时监控已启动（已配置 %d 个本命英雄）", len(cfg.AramBench.FavoriteChampions))
+	if cfg := config.Get(); cfg.AramBench.Enabled && hasAramBenchTargets(cfg.AramBench) {
+		m.AddLog("info", "[大乱斗秒抢] 备选池实时监控已启动（模式 %s，已配置 %d 个英雄）", cfg.AramBench.PriorityMode, countAramBenchTargets(cfg.AramBench))
 	}
 
 	ticker := time.NewTicker(250 * time.Millisecond)
@@ -1127,14 +1228,14 @@ func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {
 			return
 		case <-ticker.C:
 			cfg := config.Get()
-			if !cfg.AramBench.Enabled || len(cfg.AramBench.FavoriteChampions) == 0 {
+			if !cfg.AramBench.Enabled || !hasAramBenchTargets(cfg.AramBench) {
 				continue
 			}
 			session, err := client.GetChampSelectBenchSession()
 			if err != nil || session == nil || (!session.BenchEnabled && len(session.BenchChampionIDs) == 0) {
 				continue
 			}
-			targetID := pickBenchSwapTarget(cfg.AramBench.FavoriteChampions, session.BenchChampionIDs, session.LocalChampionID)
+			targetID := pickBenchSwapTargetFromConfig(cfg.AramBench, session.BenchChampionIDs, session.LocalChampionID)
 			if targetID == 0 {
 				continue
 			}

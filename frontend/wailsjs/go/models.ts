@@ -447,21 +447,57 @@ export namespace config {
 	        this.strictTiltPenalty = source["strictTiltPenalty"];
 	    }
 	}
+	export class AramBenchTier {
+	    name: string;
+	    championIds: number[];
+
+	    static createFrom(source: any = {}) {
+	        return new AramBenchTier(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.championIds = source["championIds"];
+	    }
+	}
 	export class AramBenchConfig {
 	    enabled: boolean;
 	    autoSwap: boolean;
+	    priorityMode: string;
 	    favoriteChampions: number[];
-	
+	    priorityTiers: AramBenchTier[];
+
 	    static createFrom(source: any = {}) {
 	        return new AramBenchConfig(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.enabled = source["enabled"];
 	        this.autoSwap = source["autoSwap"];
+	        this.priorityMode = source["priorityMode"];
 	        this.favoriteChampions = source["favoriteChampions"];
+	        this.priorityTiers = this.convertValues(source["priorityTiers"], AramBenchTier);
 	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class LiveTranslateConfig {
 	    mode: string;

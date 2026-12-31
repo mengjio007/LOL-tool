@@ -117,10 +117,17 @@ export interface DeathVideoConfig {
   minRespawnSeconds: number;
 }
 
+export interface AramBenchTier {
+  name: string;
+  championIds: number[];
+}
+
 export interface AramBenchConfig {
   enabled: boolean;
   autoSwap: boolean;
+  priorityMode?: 'ordered' | 'tiers' | 'hybrid';
   favoriteChampions: number[];
+  priorityTiers?: AramBenchTier[];
 }
 
 export interface TiltGuardConfig {
@@ -695,7 +702,13 @@ export const defaultDeathVideoConfig: DeathVideoConfig = {
 export const defaultAramBenchConfig: AramBenchConfig = {
   enabled: false,
   autoSwap: true,
+  priorityMode: 'hybrid',
   favoriteChampions: [],
+  priorityTiers: [
+    { name: 'A', championIds: [] },
+    { name: 'B', championIds: [] },
+    { name: 'C', championIds: [] },
+  ],
 };
 
 export const defaultTiltGuardConfig: TiltGuardConfig = {

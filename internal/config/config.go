@@ -31,10 +31,17 @@ type DeathVideoConfig struct {
 	MinRespawnSeconds  int    `json:"minRespawnSeconds"`  // 最低触发复活时长(秒)，低于该值不弹窗打扰 (默认 15)
 }
 
+type AramBenchTier struct {
+	Name        string `json:"name"`        // 层级名称 (例如 "A" / "B" / "C" 或自定义)
+	ChampionIDs []int  `json:"championIds"` // 同层级内等优先级，备选池出现多个时随机选择
+}
+
 type AramBenchConfig struct {
-	Enabled           bool  `json:"enabled"`           // 是否开启大乱斗本命英雄监控 (默认 false)
-	AutoSwap          bool  `json:"autoSwap"`          // 备选池出现本命英雄时自动秒换 (默认 true)
-	FavoriteChampions []int `json:"favoriteChampions"` // 本命英雄 ID 列表 (按优先级排序)
+	Enabled           bool            `json:"enabled"`           // 是否开启大乱斗本命英雄监控 (默认 false)
+	AutoSwap          bool            `json:"autoSwap"`          // 备选池出现本命英雄时自动秒换 (默认 true)
+	PriorityMode      string          `json:"priorityMode"`      // "ordered" | "tiers" | "hybrid" (默认 "hybrid")
+	FavoriteChampions []int           `json:"favoriteChampions"` // 本命英雄 ID 列表 (按拖拽优先级排序)
+	PriorityTiers     []AramBenchTier `json:"priorityTiers"`     // 分层优先级 (默认 A/B/C，支持自定义增删)
 }
 
 type TiltGuardConfig struct {
@@ -160,7 +167,13 @@ var (
 	DefaultAramBench = AramBenchConfig{
 		Enabled:           false,
 		AutoSwap:          true,
+		PriorityMode:      "hybrid",
 		FavoriteChampions: []int{},
+		PriorityTiers: []AramBenchTier{
+			{Name: "A", ChampionIDs: []int{}},
+			{Name: "B", ChampionIDs: []int{}},
+			{Name: "C", ChampionIDs: []int{}},
+		},
 	}
 
 	DefaultTiltGuard = TiltGuardConfig{
@@ -303,8 +316,24 @@ func Normalize(cfg *Config) {
 	if cfg.FontScale == "" {
 		cfg.FontScale = "auto"
 	}
+	if cfg.AramBench.PriorityMode != "ordered" && cfg.AramBench.PriorityMode != "tiers" && cfg.AramBench.PriorityMode != "hybrid" {
+		cfg.AramBench.PriorityMode = DefaultAramBench.PriorityMode
+	}
 	if cfg.AramBench.FavoriteChampions == nil {
 		cfg.AramBench.FavoriteChampions = []int{}
+	}
+	if len(cfg.AramBench.PriorityTiers) == 0 {
+		cfg.AramBench.PriorityTiers = []AramBenchTier{
+			{Name: "A", ChampionIDs: []int{}},
+			{Name: "B", ChampionIDs: []int{}},
+			{Name: "C", ChampionIDs: []int{}},
+		}
+	} else {
+		for i := range cfg.AramBench.PriorityTiers {
+			if cfg.AramBench.PriorityTiers[i].ChampionIDs == nil {
+				cfg.AramBench.PriorityTiers[i].ChampionIDs = []int{}
+			}
+		}
 	}
 	if cfg.TiltGuard.LossStreakLimit <= 0 {
 		cfg.TiltGuard = DefaultTiltGuard
