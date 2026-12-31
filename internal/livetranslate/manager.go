@@ -56,9 +56,12 @@ type Manager struct {
 	translator *Translator
 	hud        *SubtitleHUD
 
-	asrCmd   *exec.Cmd
-	llamaCmd *exec.Cmd
-	asrWS    *websocket.Conn
+	asrCmd       *exec.Cmd
+	llamaCmd     *exec.Cmd
+	llamaGGUF    string
+	llamaLogFile *os.File
+	llamaMu      sync.Mutex
+	asrWS        *websocket.Conn
 	asrWSMu  sync.Mutex
 	stopCh   chan struct{}
 	jobCh    chan translateJob
@@ -116,6 +119,11 @@ func (m *Manager) ListLocalModels() []LocalModelInfo {
 			Key:      "sakura",
 			Name:     "Sakura-1.5B (日译中口语专精)",
 			FileName: "sakura-1.5b-qwen2.5-v1.0-Q5KS.gguf",
+		},
+		{
+			Key:      "sakura7b",
+			Name:     "Sakura-7B (日译中高清·推荐8G+显存)",
+			FileName: "sakura-7b-qwen2.5-v1.0-q6k.gguf",
 		},
 		{
 			Key:      "qwen",
@@ -437,6 +445,18 @@ func (m *Manager) runTranslateWorker(stopCh chan struct{}, jobCh chan translateJ
 			} else {
 				orig = job.text
 				trans, err = m.translator.TranslateText(job.text, cfg)
+				if err != nil && cfg.Mode == "local" && isConnRefusedErr(err) {
+					m.mu.Lock()
+					gguf := m.llamaGGUF
+					m.mu.Unlock()
+					if gguf != "" {
+						if rerr := m.startLlamaServer(gguf); rerr == nil {
+							trans, err = m.translator.TranslateText(job.text, cfg)
+						} else {
+							err = fmt.Errorf("本地翻译服务意外退出且自动重启失败: %v", rerr)
+						}
+					}
+				}
 			}
 
 			if err != nil {
@@ -583,15 +603,68 @@ func (m *Manager) startASRSidecar() error {
 	return fmt.Errorf("本地 ASR 服务启动超时（请确认 SenseVoice 模型完整）")
 }
 
+func isConnRefusedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "connectex") || strings.Contains(s, "connection refused") || strings.Contains(s, "actively refused")
+}
+
+func readLogTail(path string, maxBytes int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.Size() == 0 {
+		return ""
+	}
+	start := fi.Size() - maxBytes
+	if start < 0 {
+		start = 0
+	}
+	buf := make([]byte, fi.Size()-start)
+	n, _ := f.ReadAt(buf, start)
+	s := strings.TrimSpace(string(buf[:n]))
+	if len(s) > 400 {
+		s = s[len(s)-400:]
+	}
+	return s
+}
+
 func (m *Manager) startLlamaServer(ggufPath string) error {
+	m.llamaMu.Lock()
+	defer m.llamaMu.Unlock()
+
 	if m.probeHTTP(fmt.Sprintf("%s/health", localLLMEndpoint)) {
 		return nil
 	}
+
+	m.mu.Lock()
+	oldCmd := m.llamaCmd
+	oldLog := m.llamaLogFile
+	m.llamaCmd = nil
+	m.llamaLogFile = nil
+	m.llamaGGUF = ggufPath
+	m.mu.Unlock()
+	if oldCmd != nil && oldCmd.Process != nil {
+		_ = oldCmd.Process.Kill()
+	}
+	if oldLog != nil {
+		_ = oldLog.Close()
+	}
+
 	dir, err := PluginDir()
 	if err != nil {
 		return err
 	}
-	llamaExe := filepath.Join(dir, "llama", "llama-server.exe")
+	llamaDir := filepath.Join(dir, "llama")
+	llamaExe := filepath.Join(llamaDir, "llama-server.exe")
+	logPath := filepath.Join(llamaDir, "llama-server.log")
+	logFile, logErr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+
 	threads := runtime.NumCPU() / 2
 	if threads < 2 {
 		threads = 2
@@ -614,21 +687,51 @@ func (m *Manager) startLlamaServer(ggufPath string) error {
 		"-c", "1024",
 		"-np", "1",
 	}
+	// Offload all layers to GPU automatically when CUDA backend DLL is present.
+	if _, statErr := os.Stat(filepath.Join(llamaDir, "ggml-cuda.dll")); statErr == nil {
+		args = append(args, "-ngl", "99")
+	}
+
 	cmd := exec.Command(llamaExe, args...)
-	cmd.Dir = filepath.Dir(llamaExe)
+	cmd.Dir = llamaDir
+	if logErr == nil {
+		cmd.Stdout = logFile
+		cmd.Stderr = logFile
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := cmd.Start(); err != nil {
+		if logFile != nil {
+			_ = logFile.Close()
+		}
 		return fmt.Errorf("启动本地翻译模型失败: %w", err)
 	}
+	exitCh := make(chan error, 1)
+	go func() {
+		exitCh <- cmd.Wait()
+	}()
+
 	m.mu.Lock()
 	m.llamaCmd = cmd
+	m.llamaLogFile = logFile
 	m.mu.Unlock()
 
 	for i := 0; i < 80; i++ {
 		if m.probeHTTP(fmt.Sprintf("%s/health", localLLMEndpoint)) {
 			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case waitErr := <-exitCh:
+			tail := readLogTail(logPath, 2048)
+			if tail != "" {
+				return fmt.Errorf("llama-server 提前退出 (%v): %s", waitErr, tail)
+			}
+			return fmt.Errorf("llama-server 提前退出 (%v)", waitErr)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	tail := readLogTail(logPath, 2048)
+	if tail != "" {
+		return fmt.Errorf("本地翻译模型加载超时: %s", tail)
 	}
 	return fmt.Errorf("本地翻译模型加载超时（约需 10~30 秒，请重试）")
 }
@@ -654,8 +757,10 @@ func (m *Manager) stopSubprocesses() {
 	m.mu.Lock()
 	asrCmd := m.asrCmd
 	llamaCmd := m.llamaCmd
+	llamaLog := m.llamaLogFile
 	m.asrCmd = nil
 	m.llamaCmd = nil
+	m.llamaLogFile = nil
 	m.mu.Unlock()
 
 	if asrCmd != nil && asrCmd.Process != nil {
@@ -663,6 +768,9 @@ func (m *Manager) stopSubprocesses() {
 	}
 	if llamaCmd != nil && llamaCmd.Process != nil {
 		_ = llamaCmd.Process.Kill()
+	}
+	if llamaLog != nil {
+		_ = llamaLog.Close()
 	}
 }
 

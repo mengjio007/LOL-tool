@@ -23,6 +23,7 @@ type LiveTranslateURLs struct {
 	SileroVADURL        string `json:"silero_vad_url"`
 	LlamaServerZipURL   string `json:"llama_server_zip_url"`
 	SakuraGGUFURL       string `json:"sakura_gguf_url"`
+	Sakura7BGGUFURL     string `json:"sakura_7b_gguf_url"`
 	Qwen15BGGUFURL      string `json:"qwen15b_gguf_url"`
 }
 
@@ -56,6 +57,7 @@ func DefaultMirrorConfig() MirrorConfig {
 			SileroVADURL:        "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
 			LlamaServerZipURL:   "https://gh-proxy.com/https://github.com/ggml-org/llama.cpp/releases/download/b4900/llama-b4900-bin-win-avx2-x64.zip",
 			SakuraGGUFURL:       "https://hf-mirror.com/shing3232/Sakura-1.5B-Qwen2.5-v1.0-GGUF-IMX/resolve/main/sakura-1.5b-qwen2.5-v1.0-Q5KS.gguf",
+			Sakura7BGGUFURL:     "https://hf-mirror.com/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF/resolve/main/sakura-7b-qwen2.5-v1.0-q6k.gguf",
 			Qwen15BGGUFURL:      "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
 		},
 	}
@@ -132,6 +134,9 @@ func LoadMirrors() MirrorConfig {
 	}
 	if s := strings.TrimSpace(lt.SakuraGGUFURL); s != "" {
 		cfg.LiveTranslate.SakuraGGUFURL = s
+	}
+	if s := strings.TrimSpace(lt.Sakura7BGGUFURL); s != "" {
+		cfg.LiveTranslate.Sakura7BGGUFURL = s
 	}
 	if s := strings.TrimSpace(lt.Qwen15BGGUFURL); s != "" {
 		cfg.LiveTranslate.Qwen15BGGUFURL = s

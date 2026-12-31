@@ -195,6 +195,11 @@ func (m *Manager) installLocalLLMInner(modelKey string, pStart, pEnd int) error 
 		url = mirrors.LiveTranslate.Qwen15BGGUFURL
 		fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
 		label = "下载 Qwen2.5-1.5B 多语通用模型 (~1.0 GB)"
+	} else if strings.EqualFold(modelKey, "sakura7b") {
+		url = mirrors.LiveTranslate.Sakura7BGGUFURL
+		fileName = "sakura-7b-qwen2.5-v1.0-q6k.gguf"
+		label = "下载 Sakura-7B 日译中高清模型 (~5.8 GB)"
+		minBytes = 2 * 1024 * 1024 * 1024
 	} else {
 		url = mirrors.LiveTranslate.SakuraGGUFURL
 		fileName = "sakura-1.5b-qwen2.5-v1.0-Q5KS.gguf"

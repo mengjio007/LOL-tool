@@ -102,7 +102,7 @@ class ASREngine:
         self.last_latency_ms = 0
         self.recognizer = None
         self.current_lang = "ja"
-        self.num_threads = max(2, min(4, (os.cpu_count() or 4) // 2))
+        self.num_threads = max(2, min(8, (os.cpu_count() or 4) // 2 + 2))
         self._load("ja")
 
     def _map_lang(self, lang: str) -> str:
@@ -143,13 +143,13 @@ class ASREngine:
     def create_vad(self, filter_level: str):
         threshold = 0.62 if filter_level == "strict" else (0.50 if filter_level == "normal" else 0.40)
         min_speech = 0.45 if filter_level == "strict" else (0.32 if filter_level == "normal" else 0.22)
-        min_silence = 0.42
+        min_silence = 0.28
         cfg = sherpa_onnx.VadModelConfig()
         cfg.silero_vad.model = str(VAD_MODEL)
         cfg.silero_vad.threshold = threshold
         cfg.silero_vad.min_silence_duration = min_silence
         cfg.silero_vad.min_speech_duration = min_speech
-        cfg.silero_vad.max_speech_duration = 5.5
+        cfg.silero_vad.max_speech_duration = 3.5
         cfg.sample_rate = 16000
         cfg.num_threads = 1
         return sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=20)
