@@ -24,6 +24,23 @@ MODELS_DIR = BASE_DIR / "models"
 SV_MODEL = MODELS_DIR / "sensevoice" / "model.int8.onnx"
 SV_TOKENS = MODELS_DIR / "sensevoice" / "tokens.txt"
 VAD_MODEL = MODELS_DIR / "silero_vad.onnx"
+WHISPER_DIR = MODELS_DIR / "whisper-turbo"
+WHISPER_MODEL_BIN = WHISPER_DIR / "model.bin"
+LLAMA_DLL_DIR = BASE_DIR / "llama"
+
+if os.name == "nt" and LLAMA_DLL_DIR.exists():
+    try:
+        os.add_dll_directory(str(LLAMA_DLL_DIR))
+    except Exception:
+        pass
+    os.environ["PATH"] = str(LLAMA_DLL_DIR) + os.pathsep + os.environ.get("PATH", "")
+
+try:
+    from faster_whisper import WhisperModel
+    HAS_FASTER_WHISPER = True
+except Exception:
+    WhisperModel = None
+    HAS_FASTER_WHISPER = False
 
 app = FastAPI(title="GameHub LiveTranslate ASR")
 app.add_middleware(
@@ -101,9 +118,14 @@ class ASREngine:
         self.error = ""
         self.last_latency_ms = 0
         self.recognizer = None
+        self.whisper_model = None
         self.current_lang = "ja"
+        self.current_engine = "sensevoice"
         self.num_threads = max(2, min(8, (os.cpu_count() or 4) // 2 + 2))
-        self._load("ja")
+        self._load("ja", "sensevoice")
+
+    def whisper_available(self) -> bool:
+        return bool(HAS_FASTER_WHISPER and WHISPER_MODEL_BIN.exists() and WHISPER_MODEL_BIN.stat().st_size > 100 * 1024 * 1024)
 
     def _map_lang(self, lang: str) -> str:
         l = (lang or "ja").strip().lower()
@@ -113,8 +135,21 @@ class ASREngine:
             return l
         return ""
 
-    def _load(self, lang: str):
+    def _load(self, lang: str, asr_engine: str = "sensevoice"):
         try:
+            want = (asr_engine or "sensevoice").strip().lower()
+            if want == "whisper_turbo" and self.whisper_available():
+                if self.whisper_model is None:
+                    try:
+                        self.whisper_model = WhisperModel(str(WHISPER_DIR), device="cuda", compute_type="float16")
+                    except Exception:
+                        self.whisper_model = WhisperModel(str(WHISPER_DIR), device="cpu", compute_type="int8", cpu_threads=self.num_threads)
+                self.current_engine = "whisper_turbo"
+                self.current_lang = lang if lang else "auto"
+                self.ready = True
+                self.error = ""
+                return
+
             if not SV_MODEL.exists() or not SV_TOKENS.exists() or not VAD_MODEL.exists():
                 self.error = "ASR 模型文件缺失，请先点击一键安装"
                 return
@@ -127,18 +162,28 @@ class ASREngine:
                 language=mapped,
                 debug=False,
             )
+            self.current_engine = "sensevoice"
             self.current_lang = lang if lang else "auto"
             self.ready = True
             self.error = ""
         except Exception as e:
             self.error = str(e)
 
-    def ensure_language(self, lang: str):
+    def ensure_language(self, lang: str, asr_engine: str = "sensevoice"):
         norm = (lang or "ja").strip().lower()
+        want = (asr_engine or "sensevoice").strip().lower()
+        if want == "whisper_turbo" and not self.whisper_available():
+            want = "sensevoice"
         with self.lock:
-            if norm == self.current_lang and self.ready and self.recognizer is not None:
+            if want == "whisper_turbo":
+                if self.current_engine == "whisper_turbo" and self.ready and self.whisper_model is not None:
+                    self.current_lang = norm if norm else "auto"
+                    return
+                self._load(norm, "whisper_turbo")
                 return
-            self._load(norm)
+            if self.current_engine == "sensevoice" and norm == self.current_lang and self.ready and self.recognizer is not None:
+                return
+            self._load(norm, "sensevoice")
 
     def create_vad(self, filter_level: str):
         threshold = 0.62 if filter_level == "strict" else (0.50 if filter_level == "normal" else 0.40)
@@ -154,10 +199,10 @@ class ASREngine:
         cfg.num_threads = 1
         return sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=20)
 
-    def recognize(self, samples: np.ndarray, lang: str, filter_level: str) -> tuple[str, int, bool]:
+    def recognize(self, samples: np.ndarray, lang: str, filter_level: str, asr_engine: str = "sensevoice") -> tuple[str, int, bool]:
         t0 = time.perf_counter()
-        self.ensure_language(lang)
-        if not self.ready or self.recognizer is None:
+        self.ensure_language(lang, asr_engine)
+        if not self.ready:
             return "", 0, True
         duration_sec = len(samples) / 16000.0
         rms = float(np.sqrt(np.mean(samples * samples) + 1e-12))
@@ -165,11 +210,25 @@ class ASREngine:
         if rms < rms_floor:
             return "", int((time.perf_counter() - t0) * 1000), True
 
+        raw_text = ""
         with self.lock:
-            stream = self.recognizer.create_stream()
-            stream.accept_waveform(16000, samples.tolist())
-            self.recognizer.decode_stream(stream)
-            raw_text = stream.result.text or ""
+            if self.current_engine == "whisper_turbo" and self.whisper_model is not None:
+                wlang = self._map_lang(lang) or None
+                segments, _ = self.whisper_model.transcribe(
+                    samples,
+                    language=wlang,
+                    beam_size=1,
+                    best_of=1,
+                    vad_filter=False,
+                    condition_on_previous_text=False,
+                    no_speech_threshold=0.6,
+                )
+                raw_text = "".join(seg.text for seg in segments).strip()
+            elif self.recognizer is not None:
+                stream = self.recognizer.create_stream()
+                stream.accept_waveform(16000, samples.tolist())
+                self.recognizer.decode_stream(stream)
+                raw_text = stream.result.text or ""
         dt = int((time.perf_counter() - t0) * 1000)
         self.last_latency_ms = dt
 
@@ -188,6 +247,8 @@ async def health():
         "error": engine.error,
         "latencyMs": engine.last_latency_ms,
         "threads": engine.num_threads,
+        "asrEngine": engine.current_engine,
+        "whisperAvailable": engine.whisper_available(),
     }
 
 
@@ -196,7 +257,8 @@ async def ws_asr(ws: WebSocket):
     await ws.accept()
     lang = ws.query_params.get("lang", "ja")
     filter_level = ws.query_params.get("filter", "strict")
-    engine.ensure_language(lang)
+    asr_engine = ws.query_params.get("asr", "sensevoice")
+    engine.ensure_language(lang, asr_engine)
     if not engine.ready:
         await ws.send_json({"type": "error", "error": engine.error or "ASR 未就绪"})
         await ws.close()
@@ -212,9 +274,12 @@ async def ws_asr(ws: WebSocket):
             if msg.get("text"):
                 try:
                     data = json.loads(msg["text"])
+                    if "asr" in data and data["asr"]:
+                        asr_engine = str(data["asr"])
+                        await asyncio.to_thread(engine.ensure_language, lang, asr_engine)
                     if "lang" in data and data["lang"]:
                         lang = str(data["lang"])
-                        await asyncio.to_thread(engine.ensure_language, lang)
+                        await asyncio.to_thread(engine.ensure_language, lang, asr_engine)
                     if "filter" in data and str(data["filter"]) in ("strict", "normal", "loose"):
                         new_f = str(data["filter"])
                         if new_f != filter_level:
@@ -235,7 +300,7 @@ async def ws_asr(ws: WebSocket):
                     vad.pop()
                     if len(samples) < 3200:
                         continue
-                    text, dt, filtered = await asyncio.to_thread(engine.recognize, samples, lang, filter_level)
+                    text, dt, filtered = await asyncio.to_thread(engine.recognize, samples, lang, filter_level, asr_engine)
                     if filtered:
                         await ws.send_json({"type": "filtered", "latencyMs": dt})
                     elif text:

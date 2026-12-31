@@ -166,6 +166,7 @@ func (m *Manager) ListLocalModels() []LocalModelInfo {
 func (m *Manager) GetStatus() Status {
 	dir, _ := PluginDir()
 	asrOK := false
+	whisperOK := false
 	llamaOK := false
 	if dir != "" {
 		if _, err := os.Stat(filepath.Join(dir, "runtime", "python.exe")); err == nil {
@@ -173,6 +174,9 @@ func (m *Manager) GetStatus() Status {
 				if _, err3 := os.Stat(filepath.Join(dir, "models", "silero_vad.onnx")); err3 == nil {
 					asrOK = true
 				}
+			}
+			if fi, err2 := os.Stat(filepath.Join(dir, "models", "whisper-turbo", "model.bin")); err2 == nil && fi.Size() > 100*1024*1024 {
+				whisperOK = true
 			}
 		}
 		if _, err := os.Stat(filepath.Join(dir, "llama", "llama-server.exe")); err == nil {
@@ -216,8 +220,9 @@ func (m *Manager) GetStatus() Status {
 	}
 
 	return Status{
-		ASRInstalled:   asrOK,
-		LlamaInstalled: llamaOK,
+		ASRInstalled:     asrOK,
+		WhisperInstalled: whisperOK,
+		LlamaInstalled:   llamaOK,
 		LLMInstalled:   llamaOK && hasGGUF,
 		Running:        running,
 		Installing:     installing,
@@ -255,6 +260,7 @@ func (m *Manager) UpdateConfig(cfg Config) {
 		_ = ws.WriteJSON(map[string]string{
 			"lang":   cfg.SourceLang,
 			"filter": cfg.FilterLevel,
+			"asr":    cfg.LocalASREngine,
 		})
 		m.asrWSMu.Unlock()
 	}
@@ -512,7 +518,11 @@ func (m *Manager) sendPCMToASR(samples []int16) {
 }
 
 func (m *Manager) connectASRWebSocket(cfg Config, stopCh chan struct{}, jobCh chan translateJob) error {
-	wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws/asr?lang=%s&filter=%s", asrPort, cfg.SourceLang, cfg.FilterLevel)
+	asrEngine := cfg.LocalASREngine
+	if asrEngine == "" {
+		asrEngine = "sensevoice"
+	}
+	wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws/asr?lang=%s&filter=%s&asr=%s", asrPort, cfg.SourceLang, cfg.FilterLevel, asrEngine)
 	var conn *websocket.Conn
 	var err error
 	for i := 0; i < 15; i++ {

@@ -91,7 +91,8 @@ type LiveTranslateConfig struct {
 	SourceLang          string `json:"sourceLang"`          // "ja" | "en" | "ko" | "auto"
 	TargetLang          string `json:"targetLang"`          // "zh" | "en"
 	FilterLevel         string `json:"filterLevel"`         // "strict" | "normal" | "loose"
-	LocalLLMModel       string `json:"localLlmModel"`       // "sakura" | "qwen" | custom .gguf filename
+	LocalASREngine      string `json:"localAsrEngine"`      // "sensevoice" | "whisper_turbo"
+	LocalLLMModel       string `json:"localLlmModel"`       // "sakura" | "sakura7b" | "qwen" | custom .gguf filename
 	CloudAPIBase        string `json:"cloudApiBase"`        // OpenAI-compatible base URL
 	CloudAPIKey         string `json:"cloudApiKey"`         // API key for cloud LLM
 	CloudModel          string `json:"cloudModel"`          // e.g. "Qwen/Qwen2.5-7B-Instruct"
@@ -216,6 +217,7 @@ var (
 		SourceLang:          "ja",
 		TargetLang:          "zh",
 		FilterLevel:         "strict",
+		LocalASREngine:      "sensevoice",
 		LocalLLMModel:       "sakura",
 		CloudAPIBase:        "https://api.siliconflow.cn/v1",
 		CloudAPIKey:         "",
@@ -349,6 +351,9 @@ func Normalize(cfg *Config) {
 	}
 	if cfg.LiveTranslate.FilterLevel != "strict" && cfg.LiveTranslate.FilterLevel != "normal" && cfg.LiveTranslate.FilterLevel != "loose" {
 		cfg.LiveTranslate.FilterLevel = DefaultLiveTranslate.FilterLevel
+	}
+	if cfg.LiveTranslate.LocalASREngine != "sensevoice" && cfg.LiveTranslate.LocalASREngine != "whisper_turbo" {
+		cfg.LiveTranslate.LocalASREngine = DefaultLiveTranslate.LocalASREngine
 	}
 	if cfg.LiveTranslate.LocalLLMModel == "" {
 		cfg.LiveTranslate.LocalLLMModel = DefaultLiveTranslate.LocalLLMModel

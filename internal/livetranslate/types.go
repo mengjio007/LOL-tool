@@ -46,8 +46,9 @@ type LocalModelInfo struct {
 
 // Status is exposed to Wails frontend for live UI display.
 type Status struct {
-	ASRInstalled   bool             `json:"asrInstalled"`
-	LlamaInstalled bool             `json:"llamaInstalled"`
+	ASRInstalled     bool             `json:"asrInstalled"`
+	WhisperInstalled bool             `json:"whisperInstalled"`
+	LlamaInstalled   bool             `json:"llamaInstalled"`
 	LLMInstalled   bool             `json:"llmInstalled"`
 	Running        bool             `json:"running"`
 	Installing     bool             `json:"installing"`

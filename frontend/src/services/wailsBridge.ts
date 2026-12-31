@@ -428,6 +428,7 @@ export interface LiveTranslateConfig {
   sourceLang: 'ja' | 'en' | 'ko' | 'auto';
   targetLang: 'zh' | 'en';
   filterLevel: 'strict' | 'normal' | 'loose';
+  localAsrEngine?: 'sensevoice' | 'whisper_turbo';
   localLlmModel: string;
   cloudApiBase: string;
   cloudApiKey: string;
@@ -476,6 +477,7 @@ export interface LiveTranslateLocalModel {
 
 export interface LiveTranslateStatus {
   asrInstalled: boolean;
+  whisperInstalled?: boolean;
   llamaInstalled: boolean;
   llmInstalled: boolean;
   running: boolean;

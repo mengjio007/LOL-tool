@@ -468,6 +468,7 @@ export namespace config {
 	    sourceLang: string;
 	    targetLang: string;
 	    filterLevel: string;
+	    localAsrEngine: string;
 	    localLlmModel: string;
 	    cloudApiBase: string;
 	    cloudApiKey: string;
@@ -493,6 +494,7 @@ export namespace config {
 	        this.sourceLang = source["sourceLang"];
 	        this.targetLang = source["targetLang"];
 	        this.filterLevel = source["filterLevel"];
+	        this.localAsrEngine = source["localAsrEngine"];
 	        this.localLlmModel = source["localLlmModel"];
 	        this.cloudApiBase = source["cloudApiBase"];
 	        this.cloudApiKey = source["cloudApiKey"];
@@ -1464,6 +1466,7 @@ export namespace livetranslate {
 	}
 	export class Status {
 	    asrInstalled: boolean;
+	    whisperInstalled: boolean;
 	    llamaInstalled: boolean;
 	    llmInstalled: boolean;
 	    running: boolean;
@@ -1484,6 +1487,7 @@ export namespace livetranslate {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.asrInstalled = source["asrInstalled"];
+	        this.whisperInstalled = source["whisperInstalled"];
 	        this.llamaInstalled = source["llamaInstalled"];
 	        this.llmInstalled = source["llmInstalled"];
 	        this.running = source["running"];

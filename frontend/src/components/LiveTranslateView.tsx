@@ -502,6 +502,33 @@ export const LiveTranslateView: React.FC<LiveTranslateViewProps> = ({
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] text-slate-400">语音识别引擎：</span>
+              <button
+                onClick={() => patchCfg({ localAsrEngine: 'sensevoice' })}
+                className={`px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer transition-all ${
+                  (cfg.localAsrEngine || 'sensevoice') === 'sensevoice'
+                    ? 'bg-[var(--theme-primary)]/20 border-[var(--theme-primary)] text-white'
+                    : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.06]'
+                }`}
+              >
+                SenseVoiceSmall (轻量 CPU)
+              </button>
+              <button
+                disabled={!status?.whisperInstalled}
+                onClick={() => status?.whisperInstalled && patchCfg({ localAsrEngine: 'whisper_turbo' })}
+                className={`px-2.5 py-1 rounded-lg text-[11px] border transition-all ${
+                  cfg.localAsrEngine === 'whisper_turbo' && status?.whisperInstalled
+                    ? 'bg-[var(--theme-primary)]/20 border-[var(--theme-primary)] text-white cursor-pointer'
+                    : status?.whisperInstalled
+                      ? 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.06] cursor-pointer'
+                      : 'bg-white/[0.02] border-white/[0.06] text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                {status?.whisperInstalled ? 'Whisper large-v3-turbo (高清 GPU)' : 'Whisper large-v3-turbo (未下载)'}
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {(status?.models || []).map((mod) => {
                 const selected = cfg.localLlmModel === mod.key || cfg.localLlmModel === mod.fileName;
