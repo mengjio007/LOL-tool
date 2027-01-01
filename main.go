@@ -3,6 +3,9 @@ package main
 import (
 	"embed"
 	"os"
+	"strings"
+
+	"lol/internal/sysmon"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -17,14 +20,24 @@ func main() {
 	// 允许 WebView2 加载外部网页 (如抖音推荐流 iframe)，禁用同源安全限制与 CSP 拦截
 	_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-web-security --disable-features=IsolateOrigins,site-per-process --allow-running-insecure-content")
 
+	startMinimized := false
+	for _, arg := range os.Args[1:] {
+		if strings.EqualFold(arg, "--minimized") || strings.EqualFold(arg, "--autostart") {
+			startMinimized = true
+			break
+		}
+	}
+	go sysmon.SyncAutoStartPath()
+
 	app := NewApp()
 
 	err := wails.Run(&options.App{
-		Title:     "LOL 智能助手 v2.1.0",
-		Width:     880,
-		Height:    700,
-		MinWidth:  380,
-		MinHeight: 52,
+		Title:       "LOL 智能助手 v2.3.2",
+		Width:       880,
+		Height:      700,
+		MinWidth:    380,
+		MinHeight:   52,
+		StartHidden: startMinimized,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

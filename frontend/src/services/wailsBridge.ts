@@ -792,6 +792,8 @@ declare global {
           TriggerTestGameEvent: (eventType: string) => Promise<void>;
           GetSystemHealth: () => Promise<SystemHealth>;
           CancelScheduledShutdown: () => Promise<void>;
+          GetAutoStart?: () => Promise<boolean>;
+          SetAutoStart?: (enabled: boolean) => Promise<void>;
           GetFriends: () => Promise<FriendInfo[]>;
           GetFriendMessages: (friendPid: string) => Promise<ChatMessage[]>;
           SendFriendMessage: (friendPid: string, body: string) => Promise<ChatMessage>;
@@ -1208,6 +1210,19 @@ export const WailsBridge = {
   async cancelScheduledShutdown(): Promise<void> {
     if (window.go?.main?.App?.CancelScheduledShutdown) {
       await window.go.main.App.CancelScheduledShutdown();
+    }
+  },
+
+  async getAutoStart(): Promise<boolean> {
+    if (window.go?.main?.App?.GetAutoStart) {
+      return await window.go.main.App.GetAutoStart();
+    }
+    return false;
+  },
+
+  async setAutoStart(enabled: boolean): Promise<void> {
+    if (window.go?.main?.App?.SetAutoStart) {
+      await window.go.main.App.SetAutoStart(enabled);
     }
   },
 

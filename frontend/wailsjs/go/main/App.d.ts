@@ -23,6 +23,10 @@ export function BackupPubgConfig(arg1:string,arg2:string,arg3:string):Promise<db
 
 export function CancelScheduledShutdown():Promise<void>;
 
+export function GetAutoStart():Promise<boolean>;
+
+export function SetAutoStart(arg1:boolean):Promise<void>;
+
 export function CheckForUpdate():Promise<updater.UpdateInfo>;
 
 export function ClearLogs():Promise<void>;

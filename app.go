@@ -315,6 +315,16 @@ func (a *App) CancelScheduledShutdown() error {
 	return sysmon.CancelShutdown()
 }
 
+// GetAutoStart returns whether the elevated Windows logon scheduled task is enabled.
+func (a *App) GetAutoStart() bool {
+	return sysmon.IsAutoStartEnabled()
+}
+
+// SetAutoStart enables or disables auto-start via Windows Task Scheduler (schtasks /RL HIGHEST).
+func (a *App) SetAutoStart(enabled bool) error {
+	return sysmon.SetAutoStart(enabled)
+}
+
 func (a *App) GetFriends() ([]lcu.FriendInfo, error) {
 	if a.manager == nil {
 		return []lcu.FriendInfo{}, nil

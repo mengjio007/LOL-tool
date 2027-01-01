@@ -76,10 +76,16 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [copiedType, setCopiedType] = useState<string | null>(null);
+  const [autoStartEnabled, setAutoStartEnabled] = useState(false);
+  const [autoStartBusy, setAutoStartBusy] = useState(false);
+  const [autoStartMsg, setAutoStartMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      WailsBridge.getAutoStart()
+        .then((on) => setAutoStartEnabled(Boolean(on)))
+        .catch(() => {});
     }
   }, [isOpen, initialTab]);
 
@@ -625,6 +631,55 @@ export function SettingsModal({
           {/* TAB: Appearance & Typography */}
           {activeTab === 'appearance' && (
             <div className="space-y-4 text-xs">
+              {/* Auto-Start on Boot (Elevated Task Scheduler) */}
+              <div className="rounded-xl border border-white/10 bg-black/40 p-4 flex items-center justify-between gap-4">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{lang === 'en' ? 'Launch at Windows Login' : '开机自启动（静默管理员权限）'}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 leading-snug">
+                    {lang === 'en'
+                      ? 'Uses Windows Task Scheduler (/RL HIGHEST) with --minimized so it starts silently without UAC prompts.'
+                      : '通过 Windows 计划任务（/RL HIGHEST）带 --minimized 启动，开机不弹 UAC 确认框并静默驻留后台。'}
+                  </div>
+                  {autoStartMsg && (
+                    <div className="text-[10px] text-emerald-400 pt-0.5">{autoStartMsg}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={autoStartBusy}
+                  onClick={async () => {
+                    const next = !autoStartEnabled;
+                    setAutoStartBusy(true);
+                    setAutoStartMsg(null);
+                    try {
+                      await WailsBridge.setAutoStart(next);
+                      setAutoStartEnabled(next);
+                      setAutoStartMsg(
+                        lang === 'en'
+                          ? next ? 'Auto-start enabled.' : 'Auto-start disabled.'
+                          : next ? '已开启开机自启动' : '已关闭开机自启动'
+                      );
+                    } catch (err) {
+                      setAutoStartMsg(String(err));
+                    } finally {
+                      setAutoStartBusy(false);
+                    }
+                  }}
+                  className={`relative inline-flex h-[24px] w-[42px] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-out focus:outline-none disabled:opacity-50 ${
+                    autoStartEnabled ? 'bg-[#30d158]' : 'bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-[20px] w-[20px] transform rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      autoStartEnabled ? 'translate-x-[18px]' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
               {/* Theme Selector Section (3 Curated Apple-inspired Palettes) */}
               <div className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3">
                 <div className="text-[11px] font-bold text-slate-200 flex items-center justify-between">
