@@ -656,6 +656,7 @@ func (m *Manager) handlePhaseChange(phase string, client *lcu.Client) {
 			bCtx, bCancel := context.WithCancel(context.Background())
 			m.benchCancel = bCancel
 			go m.watchAramBench(bCtx, client)
+			go m.announceTeamSide(bCtx, client)
 		}
 		m.mu.Unlock()
 		go func() {
@@ -789,7 +790,7 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 	lastLoggedMembers := -1
 	lastStatusTime := time.Time{}
 
-	for i := 0; i < 45; i++ {
+	for i := 0; ; i++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -830,9 +831,9 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 			lastStatusTime = now
 
 			if !countSatisfied {
-				m.AddLog("info", "[智能排队] 目标人数 %d 人，当前房间 %d 人，等待队友进房... (%d/45秒)", targetMembers, st.MemberCount, i+1)
+				m.AddLog("info", "[智能排队] 目标人数 %d 人，当前房间 %d 人，等待队友进房... (已等待 %d 秒)", targetMembers, st.MemberCount, i+1)
 			} else {
-				m.AddLog("info", "[智能排队] 房间人数已达标 (%d人)，正在等待全员就绪/选定分路... (%d/45秒)", st.MemberCount, i+1)
+				m.AddLog("info", "[智能排队] 房间人数已达标 (%d人)，正在等待全员就绪/选定分路... (已等待 %d 秒)", st.MemberCount, i+1)
 			}
 		}
 
@@ -842,8 +843,6 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 		case <-time.After(1 * time.Second):
 		}
 	}
-
-	m.AddLog("warn", "[智能排队超时] 等待房间人数或就绪条件超时 (45秒)，已取消本次自动排队。")
 }
 
 func (m *Manager) TriggerMatchmaking() error {
@@ -1202,6 +1201,54 @@ func pickBenchSwapTargetFromConfig(cfg config.AramBenchConfig, benchIDs []int, c
 		}
 	}
 	return 0
+}
+
+func formatTeamSideMessage(team int) string {
+	switch team {
+	case 1:
+		return "【当前阵营】蓝色方"
+	case 2:
+		return "【当前阵营】红色方"
+	default:
+		return ""
+	}
+}
+
+func (m *Manager) announceTeamSide(ctx context.Context, client *lcu.Client) {
+	defer func() {
+		if r := recover(); r != nil {
+			m.AddLog("error", "自动报阵营协程异常: %v", r)
+		}
+	}()
+	if client == nil {
+		return
+	}
+	var lastErr error
+	for i := 0; i < 12; i++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(700 * time.Millisecond):
+		}
+		session, err := client.GetChampSelectBenchSession()
+		if err != nil || session == nil {
+			lastErr = err
+			continue
+		}
+		msg := formatTeamSideMessage(session.LocalTeam)
+		if msg == "" {
+			continue
+		}
+		if err := client.SendChatMessage(msg); err == nil {
+			m.AddLog("success", "[自动报阵营] >>> 已自动发送到选人房间：%s <<<", msg)
+			return
+		} else {
+			lastErr = err
+		}
+	}
+	if lastErr != nil {
+		m.AddLog("warn", "[自动报阵营] 发送红蓝方失败: %v", lastErr)
+	}
 }
 
 func (m *Manager) watchAramBench(ctx context.Context, client *lcu.Client) {

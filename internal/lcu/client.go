@@ -243,9 +243,10 @@ func (c *Client) SendChatMessage(message string) error {
 
 // ChampSelectBenchSession holds ARAM bench state and local player's current champion
 type ChampSelectBenchSession struct {
-	BenchEnabled      bool  `json:"benchEnabled"`
-	BenchChampionIDs  []int `json:"benchChampionIds"`
-	LocalChampionID   int   `json:"localChampionId"`
+	BenchEnabled     bool  `json:"benchEnabled"`
+	BenchChampionIDs []int `json:"benchChampionIds"`
+	LocalChampionID  int   `json:"localChampionId"`
+	LocalTeam        int   `json:"localTeam"` // 1 = blue, 2 = red
 }
 
 // ParseChampSelectBenchSession parses /lol-champ-select/v1/session supporting both benchChampions and benchChampionIds
@@ -260,6 +261,7 @@ func ParseChampSelectBenchSession(body []byte) (*ChampSelectBenchSession, error)
 		MyTeam []struct {
 			CellID     int64 `json:"cellId"`
 			ChampionID int   `json:"championId"`
+			Team       int   `json:"team"`
 		} `json:"myTeam"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -288,8 +290,12 @@ func ParseChampSelectBenchSession(body []byte) (*ChampSelectBenchSession, error)
 	for _, m := range raw.MyTeam {
 		if m.CellID == raw.LocalPlayerCell {
 			res.LocalChampionID = m.ChampionID
+			res.LocalTeam = m.Team
 			break
 		}
+	}
+	if res.LocalTeam == 0 && len(raw.MyTeam) > 0 {
+		res.LocalTeam = raw.MyTeam[0].Team
 	}
 	return res, nil
 }

@@ -56,3 +56,15 @@ func TestIsPastBedtime(t *testing.T) {
 		t.Fatalf("04:00 bedtime should trigger at 04:15")
 	}
 }
+
+func TestFormatTeamSideMessage(t *testing.T) {
+	if got := formatTeamSideMessage(1); got != "【当前阵营】蓝色方" {
+		t.Fatalf("team 1 = %q, want 蓝色方", got)
+	}
+	if got := formatTeamSideMessage(2); got != "【当前阵营】红色方" {
+		t.Fatalf("team 2 = %q, want 红色方", got)
+	}
+	if got := formatTeamSideMessage(0); got != "" {
+		t.Fatalf("team 0 = %q, want empty", got)
+	}
+}
