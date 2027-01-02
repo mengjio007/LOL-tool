@@ -115,18 +115,16 @@ func (c *Client) AcceptMatch() error {
 type LobbyStatus struct {
 	CanStartActivity bool `json:"canStartActivity"`
 	MemberCount      int  `json:"memberCount"`
+	IsLeader         bool `json:"isLeader"`
 }
 
-// GetLobbyStatus returns current lobby readiness and member count
-func (c *Client) GetLobbyStatus() (*LobbyStatus, error) {
-	status, body, err := c.Request(http.MethodGet, "/lol-lobby/v2/lobby", nil)
-	if err != nil || status != http.StatusOK {
-		return nil, err
-	}
-
+func parseLobbyStatus(body []byte) (*LobbyStatus, error) {
 	var lobby struct {
 		CanStartActivity bool `json:"canStartActivity"`
-		Members          []struct {
+		LocalMember      struct {
+			IsLeader bool `json:"isLeader"`
+		} `json:"localMember"`
+		Members []struct {
 			SummonerID int64 `json:"summonerId"`
 		} `json:"members"`
 	}
@@ -136,7 +134,17 @@ func (c *Client) GetLobbyStatus() (*LobbyStatus, error) {
 	return &LobbyStatus{
 		CanStartActivity: lobby.CanStartActivity,
 		MemberCount:      len(lobby.Members),
+		IsLeader:         lobby.LocalMember.IsLeader,
 	}, nil
+}
+
+// GetLobbyStatus returns current lobby readiness, member count and leader flag
+func (c *Client) GetLobbyStatus() (*LobbyStatus, error) {
+	status, body, err := c.Request(http.MethodGet, "/lol-lobby/v2/lobby", nil)
+	if err != nil || status != http.StatusOK {
+		return nil, err
+	}
+	return parseLobbyStatus(body)
 }
 
 // CheckLobbyReady returns whether the lobby is ready to start matchmaking

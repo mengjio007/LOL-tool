@@ -788,7 +788,10 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 	}
 	targetMembers := cfg.TargetMembers
 	lastLoggedMembers := -1
+	lastLoggedLeader := false
+	hasLoggedLeader := false
 	lastStatusTime := time.Time{}
+	lastErrorTime := time.Time{}
 
 	for i := 0; ; i++ {
 		select {
@@ -808,29 +811,50 @@ func (m *Manager) executeAutoQueue(ctx context.Context, client *lcu.Client) {
 		// 人数要求判定：若 targetMembers > 0，必须达到目标人数才开；0为不限人数
 		countSatisfied := (targetMembers <= 0) || (st.MemberCount >= targetMembers)
 
-		if countSatisfied && st.CanStartActivity {
-			if targetMembers > 0 {
-				m.AddLog("success", "[智能排队] >>> 房间已达目标人数 (%d/%d人) 且全员就绪！立即发起排队... <<<", st.MemberCount, targetMembers)
-			} else {
-				m.AddLog("success", "[智能排队] >>> 房间全员就绪 (%d人)！立即发起排队... <<<", st.MemberCount)
+		if countSatisfied && st.CanStartActivity && st.IsLeader {
+			now := time.Now()
+			shouldLogAttempt := lastErrorTime.IsZero() || now.Sub(lastErrorTime) >= 10*time.Second
+			if shouldLogAttempt {
+				if targetMembers > 0 {
+					m.AddLog("success", "[智能排队] >>> 房间已达目标人数 (%d/%d人) 且全员就绪！立即发起排队... <<<", st.MemberCount, targetMembers)
+				} else {
+					m.AddLog("success", "[智能排队] >>> 房间全员就绪 (%d人)！立即发起排队... <<<", st.MemberCount)
+				}
 			}
 
 			if err := client.StartMatchmaking(); err != nil {
-				m.AddLog("error", "[智能排队] 发起排队失败: %v", err)
-			} else {
-				m.AddLog("success", "[智能排队] >>> 已成功进入排队队列！<<<")
+				if shouldLogAttempt {
+					lastErrorTime = now
+					m.AddLog("error", "[智能排队] 发起排队失败: %v（将继续监测并在可排队时重试）", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
+				continue
 			}
+			m.AddLog("success", "[智能排队] >>> 已成功进入排队队列！<<<")
 			return
 		}
 
-		// 限制日志刷屏频率：仅在人数变动或每隔10秒心跳时输出一次提示
+		// 限制日志刷屏频率：仅在人数/房主状态变动或每隔10秒心跳时输出一次提示
 		now := time.Now()
-		shouldLog := (st.MemberCount != lastLoggedMembers) || now.Sub(lastStatusTime) >= 10*time.Second
+		leaderChanged := !hasLoggedLeader || st.IsLeader != lastLoggedLeader
+		shouldLog := (st.MemberCount != lastLoggedMembers) || leaderChanged || now.Sub(lastStatusTime) >= 10*time.Second
 		if shouldLog {
 			lastLoggedMembers = st.MemberCount
+			lastLoggedLeader = st.IsLeader
+			hasLoggedLeader = true
 			lastStatusTime = now
 
-			if !countSatisfied {
+			if !st.IsLeader {
+				if targetMembers > 0 {
+					m.AddLog("info", "[智能排队] 当前不是房主 (%d/%d人)，持续等待房主转移... (已等待 %d 秒)", st.MemberCount, targetMembers, i+1)
+				} else {
+					m.AddLog("info", "[智能排队] 当前不是房主 (%d人)，持续等待房主转移... (已等待 %d 秒)", st.MemberCount, i+1)
+				}
+			} else if !countSatisfied {
 				m.AddLog("info", "[智能排队] 目标人数 %d 人，当前房间 %d 人，等待队友进房... (已等待 %d 秒)", targetMembers, st.MemberCount, i+1)
 			} else {
 				m.AddLog("info", "[智能排队] 房间人数已达标 (%d人)，正在等待全员就绪/选定分路... (已等待 %d 秒)", st.MemberCount, i+1)
