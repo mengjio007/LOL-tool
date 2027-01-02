@@ -43,7 +43,14 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 1, G: 10, B: 19, A: 255},
 		OnStartup:        app.startup,
+		OnBeforeClose:    app.beforeClose,
 		OnShutdown:       app.shutdown,
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "com.lolhelper.desktop.v2",
+			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
+				app.ShowMainWindow()
+			},
+		},
 		Bind: []interface{}{
 			app,
 		},

@@ -28,6 +28,7 @@ import (
 	"lol/internal/service"
 	"lol/internal/sysmon"
 	"lol/internal/toolbox"
+	"lol/internal/tray"
 	"lol/internal/updater"
 	"lol/internal/vbcable"
 	"lol/internal/voiceplugin"
@@ -45,6 +46,8 @@ type App struct {
 	voicePlugin       *voiceplugin.Manager
 	liveTranslate     *livetranslate.Manager
 	novelMgr          *novel.Manager
+	trayIcon          *tray.Tray
+	forceQuit         bool
 	screenshotMu      sync.Mutex
 	screenshotActive  bool
 	preCaptureState   preCaptureWindowState
@@ -99,10 +102,47 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 	_ = a.ensureLiveTranslate()
+	a.trayIcon = tray.New("LOL 智能助手 "+updater.CurrentVersion, a.ShowMainWindow, a.QuitApp)
+	a.trayIcon.Start()
+}
+
+// ShowMainWindow brings the hidden/minimized main window back to the foreground.
+func (a *App) ShowMainWindow() {
+	if a.ctx == nil {
+		return
+	}
+	wailsRuntime.WindowShow(a.ctx)
+	wailsRuntime.WindowUnminimise(a.ctx)
+}
+
+// QuitApp exits the application cleanly instead of minimizing to the system tray.
+func (a *App) QuitApp() {
+	a.forceQuit = true
+	if a.trayIcon != nil {
+		a.trayIcon.Stop()
+	}
+	if a.ctx != nil {
+		wailsRuntime.Quit(a.ctx)
+	}
+}
+
+// beforeClose hides the window to the system tray when MinimizeToTray is enabled.
+func (a *App) beforeClose(ctx context.Context) (prevent bool) {
+	if a.forceQuit {
+		return false
+	}
+	if config.Get().MinimizeToTray {
+		wailsRuntime.WindowHide(ctx)
+		return true
+	}
+	return false
 }
 
 // shutdown is called when the app stops
 func (a *App) shutdown(ctx context.Context) {
+	if a.trayIcon != nil {
+		a.trayIcon.Stop()
+	}
 	_ = a.DestroyWebVideoWindow()
 	a.stopScreenshotService()
 	a.stopGamesHub()
